@@ -1,0 +1,28 @@
+book,season,week,player_name,team,market,side,line,price,snapshot_time,commence_time
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,over,70.5,-110,2023-09-26T12:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,under,70.5,-110,2023-09-26T12:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,over,71.5,-115,2023-09-29T12:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,under,71.5,-105,2023-09-29T12:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,over,72.5,-110,2023-10-01T16:50:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,under,72.5,-110,2023-10-01T16:50:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,over,80.5,-110,2023-10-01T18:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,rec_yds,under,80.5,-110,2023-10-01T18:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Over,4.5,-180,2023-10-05T12:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Under,4.5,150,2023-10-05T12:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Over,5.5,-110,2023-10-05T12:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Under,5.5,-110,2023-10-05T12:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Over,5.5,100,2023-10-07T20:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Under,5.5,-120,2023-10-07T20:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Over,6.5,160,2023-10-07T20:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,5,Travis Kelce,Kansas City Chiefs,Receptions,Under,6.5,-195,2023-10-07T20:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,4,Christian McCaffrey,SF,player_rush_yds,over,85.5,-115,2023-09-28T12:00:00Z,2023-10-02T00:20:00Z
+fakebook,2023,4,Christian McCaffrey,SF,player_rush_yds,over,85.5,-120,2023-10-01T12:00:00Z,2023-10-02T00:20:00Z
+fakebook,2023,4,Christian McCaffrey,SF,player_rush_yds,under,85.5,-100,2023-10-01T12:00:00Z,2023-10-02T00:20:00Z
+fakebook,2023,6,Patrick Mahomes,KC,pass_yds,o,268.5,-110,2023-10-12T20:00:00Z,2023-10-13T00:15:00Z
+fakebook,2023,6,Patrick Mahomes,KC,pass_yds,u,268.5,-110,2023-10-12T20:00:00Z,2023-10-13T00:15:00Z
+otherbook,2023,6,Patrick Mahomes,KC,pass_yds,o,270.5,-105,2023-10-12T20:00:00Z,2023-10-13T00:15:00Z
+otherbook,2023,6,Patrick Mahomes,KC,pass_yds,u,270.5,-115,2023-10-12T20:00:00Z,2023-10-13T00:15:00Z
+fakebook,2023,5,Travis Kelce,KC,player_anytime_td,over,0.5,120,2023-10-05T12:00:00Z,2023-10-08T00:20:00Z
+fakebook,2023,4,D.J. Moore,CHI,receptions,over,5.5,0,2023-09-26T12:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,4,D.J. Moore,CHI,receptions,under,5.5,-110,2023-09-26T12:00:00Z,2023-10-01T17:00:00Z
+fakebook,2023,5,Travis Kelce,KC,rec_yds,yes,60.5,-110,2023-10-05T12:00:00Z,2023-10-08T00:20:00Z

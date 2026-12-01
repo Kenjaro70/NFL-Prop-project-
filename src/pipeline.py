@@ -212,6 +212,19 @@ def summarize(con) -> None:
     resolve.report_unmatched(odds_keys, xwalk_keys, label="odds")
 
 
+def uses_fake_odds(con, odds_path) -> bool:
+    """True if the odds file's name or any row's source says FAKE.
+
+    Checking the source column too means fake snapshots that went through
+    scripts/load_odds.py (whose output is just "odds.csv") still get flagged.
+    """
+    if "FAKE" in Path(odds_path).name.upper():
+        return True
+    [(n,)] = con.execute(
+        "SELECT count(*) FROM stg_odds WHERE upper(source) LIKE '%FAKE%'").fetchall()
+    return n > 0
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Build the NFL prop DuckDB tables.")
     parser.add_argument("--stats", default=str(DEFAULT_STATS))
@@ -219,14 +232,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--db", default=str(DEFAULT_DB))
     args = parser.parse_args(argv)
 
-    if "FAKE" in Path(args.odds).name:
-        bar = "*" * 64
-        print(f"{bar}\n*** USING FAKE ODDS FIXTURE - CLV/ROI NUMBERS ARE MEANINGLESS ***\n{bar}")
-
     if args.db != ":memory:":
         Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     con = run_pipeline(args.stats, args.odds, args.db)
     try:
+        if uses_fake_odds(con, args.odds):
+            bar = "*" * 64
+            print(f"{bar}\n*** USING FAKE ODDS - CLV/ROI NUMBERS ARE MEANINGLESS ***\n{bar}")
         summarize(con)
     finally:
         con.close()

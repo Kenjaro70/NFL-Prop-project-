@@ -64,3 +64,21 @@ small deterministic table with the real nflverse `player_stats` columns and the
 tests write it to a temporary parquet file. See its docstring for the formulas
 and the special cases (bye week, NaN stat, playoff game, kicker, trade, name
 collision).
+
+## `FAKE_odds_snapshots.csv`: invented snapshots for the odds loader
+
+Input for `scripts/load_odds.py` (one row per book, player, market, side and
+snapshot time). Also invented. Each group of rows tests one loader rule:
+
+| rows | player / market | rule | expected |
+|---|---|---|---|
+| 8 | D.J. Moore rec_yds | line moves 70.5 -> 71.5 -> 72.5; one pair after the 17:00Z kickoff | open 70.5, close 72.5; 2 rows `after_kickoff` |
+| 8 | Travis Kelce "Receptions", sides "Over"/"Under" | alternate lines 4.5 and 6.5 beside the main 5.5 | open and close both 5.5 |
+| 3 | Christian McCaffrey `player_rush_yds` | first snapshot has only an over | open is the first paired snapshot; 1 row `unpaired` |
+| 4 | Patrick Mahomes pass_yds, sides `o`/`u` | two books | two output lines |
+| 1 | Kelce `player_anytime_td` | market we don't model | `unknown_market` |
+| 2 | D.J. Moore receptions | over price 0 | `invalid_price`; the under is left `unpaired` |
+| 1 | Kelce rec_yds, side `yes` | unreadable side | `unknown_side` |
+
+27 input rows in, 5 lines out. Run through the pipeline with the stats
+fixture, all 5 are `matched`.

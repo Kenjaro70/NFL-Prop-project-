@@ -237,10 +237,16 @@ doesn't play is void.
 
 <details><summary>Q15. List the match_status values in the order they're checked. Why does the order matter?</summary>
 
-`bad_odds` → `no_player` → `no_game` → `ambiguous_name` →
-`insufficient_history` → `matched`. A `CASE` returns the first true branch.
-A row with bad odds *and* an unknown player should report the most basic
-problem first.
+`bad_odds` → `unknown_market` → `no_player` → `no_game` →
+`ambiguous_name` → `insufficient_history` → `matched`. A `CASE` returns the
+first true branch. A row with bad odds *and* an unknown player should report
+the most basic problem first: problems with the row itself (`bad_odds`,
+`unknown_market`) come before problems finding the player.
+
+`unknown_market` was added after the code review. Before it, a market like
+`longest_reception` fell all the way through to `insufficient_history`,
+which sent you looking at the player's game history instead of the market
+name.
 </details>
 
 ### `sql/04_eval.sql`
@@ -311,6 +317,10 @@ Two reasons:
 2. **One bad cell, one bad row.** With `TRY_CAST`, a price like `abc` becomes
    NULL and the row is dropped as `invalid_price`. A strict type would crash
    the whole file.
+
+The pipeline's own odds reader in `src/pipeline.py` had the same position bug
+until the code review caught it (`docs/CODE_REVIEW.md`, S1). Both now read
+headers with one shared function, `csv_header`, so they follow the same rules.
 </details>
 
 <details><summary>Q22. Why group props on build_key(player_name, team) instead of the raw name and team?</summary>
@@ -929,6 +939,20 @@ bet is graded twice by the pipeline (see Q22). 3 tests fail, including
 `test_team_spelling_change_does_not_double_count_bets`.
 </details>
 
+**N.** `sql/03_market.sql`, `labelled`:
+```sql
+            WHEN market NOT IN ('pass_yds', 'rush_yds', 'rec_yds', 'receptions')
+                                     -- was: WHEN market IS NULL OR market NOT IN (...)
+```
+<details><summary>Answer</summary>
+
+**Wrong logic: the NULL trap.** A blank market reads as NULL, and
+`NULL NOT IN (...)` is NULL, not TRUE, so the branch is skipped. The line
+falls through to `insufficient_history`, the exact mislabel this status was
+added to fix. Only `test_unknown_and_blank_markets_are_labelled_unknown_market`
+catches it. Whenever you write `NOT IN`, ask what happens to NULL.
+</details>
+
 **E (discussion).** `sql/04_eval.sql`, `graded` CTE:
 ```sql
             ELSE 'push'          -- was: WHEN actual = open_line THEN 'push'
@@ -1039,7 +1063,7 @@ Tips:
 | 12 | **Drill 4:** rewrite `04_eval.sql`. Spot-the-bug E. |
 | 13 | Exercise 4.4. Q19–Q20, exercise 3.5, spot-the-bug I. |
 | 14 | Read the loader; Q21–Q26; exercises 5.1–5.3. |
-| 15 | Spot-the-bug J, K, L, M. **Drill 5:** rewrite the loader SQL. |
+| 15 | Spot-the-bug J, K, L, M, N. **Drill 5:** rewrite the loader SQL. |
 | 16 | Final drill: all five SQL files from blank, `make test` green. |
 
 Next real-world step: get real historical odds snapshots, run

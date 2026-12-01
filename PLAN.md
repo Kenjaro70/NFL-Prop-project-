@@ -28,7 +28,7 @@ decisions, file specs, work order, risks.
 | Outcome | graded at open_line: actual > line → 'over', < → 'under', = → 'push', **else NULL** (a check asserts no bet has NULL result); `side_won` NULL on push; `profit_units` at side's open price: win +price/100 (price>0) or +100/−price (price<0), loss −1, push 0 | |
 | Calibration | `p_over_model` vs actual over, pushes excluded; `bucket_lo = least(floor(p*10)/10, 0.9)` → 10 buckets of 0.1 | |
 | Crosswalk grain | one row per `(player_id, season, join_key)`; `is_ambiguous` = >1 distinct player_id share `(season, join_key)` — **descriptive only**. | |
-| Match grain (revised) | odds resolved at **player-WEEK** grain: `(season, week, join_key)` against `stg_player_week`. Team must be the team at game time; ambiguity = >1 distinct player_id with that key **in that week**. Keys ending `\|?` never match. Status order: `bad_odds` → `no_player` → `no_game` → `ambiguous_name` → `insufficient_history` → `matched`. | Season grain silently accepted stale teams (McCaffrey SF in a CAR week) and let a namesake who joined later flip an earlier line to ambiguous (identity leakage). Mirrors the sportsbook rule: a prop on a player who doesn't play is void. |
+| Match grain (revised) | odds resolved at **player-WEEK** grain: `(season, week, join_key)` against `stg_player_week`. Team must be the team at game time; ambiguity = >1 distinct player_id with that key **in that week**. Keys ending `\|?` never match. Status order: `bad_odds` → `unknown_market` → `no_player` → `no_game` → `ambiguous_name` → `insufficient_history` → `matched` (`unknown_market` added in §5.4). | Season grain silently accepted stale teams (McCaffrey SF in a CAR week) and let a namesake who joined later flip an earlier line to ambiguous (identity leakage). Mirrors the sportsbook rule: a prop on a player who doesn't play is void. |
 | ROI | `roi` = profit / non-push bets (push risks nothing); `roi_all_bets` = profit / all bets. Both kept. | Two common conventions. |
 | Outputs | every SQL output is a TABLE (`CREATE OR REPLACE TABLE`), never a view — a saved .duckdb reopens without UDFs. Only `raw_player_stats` and `raw_odds` are views (created by pipeline.py). | |
 | UDFs | `normalize_name, normalize_team, canonical_name, build_key(name, team), normal_cdf`, all `null_handling="special"` | Extends the original contract: `join_key` must equal `resolve.build_key`; DuckDB lacks erf. |
@@ -86,7 +86,7 @@ Header: what it builds, input `raw_player_stats`, UDFs used.
 ### 2.5 `sql/03_market.sql`
 - Macros: `american_to_prob(price)`, `american_profit(price)` (profit per 1 unit staked); both NULL for −100 < price < 100.
 - **`stg_odds`** (one row per CSV row): `raw_odds.*` with `team → team_raw`, `team = normalize_team(team_raw)`, `join_key = build_key(player_name, team_raw)`; CTEs `implied` → `no_vig` → `nv_open_over, nv_open_under, nv_close_over, nv_close_under`.
-- **`market_lines`** (exactly one row per stg_odds row; LEFT JOINs only). *Revised to player-week grain.* CTEs: `season_keys` (DISTINCT season, join_key from player_name_xwalk — only distinguishes no_player from no_game); `week_keys` (stg_player_week grouped by season, week, join_key: `count(DISTINCT player_id) n_players, min(player_id) any_player_id` — unique so can't fan out); `odds_player` (LEFT JOIN both, with `o.join_key NOT LIKE '%|?'` in the ON clause; `player_id = CASE WHEN n_players = 1 THEN any_player_id END`); `odds_proj` (LEFT JOIN player_projections on player_id, season, week, market); `labelled`. `match_status` in order: `'bad_odds'` (open_line NULL or an open price NULL/invalid), `'no_player'` (key not in that season, or `|?`), `'no_game'` (no game under that key that week; player_id NULL), `'ambiguous_name'` (n_players > 1), `'insufficient_history'` (projection or model_sd NULL/0), else `'matched'`. `p_over_model = 1 - normal_cdf((open_line - projection) / model_sd)`. Keep odds/lines/prices, nv_* probs, projection, model_sd, n_prior_games, actual, p_over_model, player_id, join_key, team_raw, team, source, book.
+- **`market_lines`** (exactly one row per stg_odds row; LEFT JOINs only). *Revised to player-week grain.* CTEs: `season_keys` (DISTINCT season, join_key from player_name_xwalk — only distinguishes no_player from no_game); `week_keys` (stg_player_week grouped by season, week, join_key: `count(DISTINCT player_id) n_players, min(player_id) any_player_id` — unique so can't fan out); `odds_player` (LEFT JOIN both, with `o.join_key NOT LIKE '%|?'` in the ON clause; `player_id = CASE WHEN n_players = 1 THEN any_player_id END`); `odds_proj` (LEFT JOIN player_projections on player_id, season, week, market); `labelled`. `match_status` in order: `'bad_odds'` (season, week or open_line NULL, or an open price NULL/invalid), `'unknown_market'` (market not one of the 4 built in 02, or blank; see §5.4), `'no_player'` (key not in that season, or `|?`), `'no_game'` (no game under that key that week; player_id NULL), `'ambiguous_name'` (n_players > 1), `'insufficient_history'` (projection or model_sd NULL/0), else `'matched'`. `p_over_model = 1 - normal_cdf((open_line - projection) / model_sd)`. Keep odds/lines/prices, nv_* probs, projection, model_sd, n_prior_games, actual, p_over_model, player_id, join_key, team_raw, team, source, book.
 
 ### 2.6 `sql/04_eval.sql`
 - **`bet_results`** from matched market_lines; CTEs `decide` → `side_probs` → `graded`. Columns: `odds_id, player_id, season, week, market, open_line, close_line, projection, model_sd, actual, p_over_model, nv_open_over, edge_over, side, side_model_prob, side_open_prob, side_close_prob, side_open_price, clv_line_pts, clv_prob, beat_close, result, side_won, profit_units`.
@@ -213,3 +213,18 @@ Quickstart, table lineage (`raw_player_stats → stg_player_week / player_name_x
 
 ### 5.3 CI: `.github/workflows/tests.yml`
 - `make test` on Python 3.12 and 3.13 for every pull request and push to main.
+
+### 5.4 Code review fixes (`docs/CODE_REVIEW.md` S1, S2)
+- **S1, odds file read by name.** `create_raw_views` reads the odds CSV with
+  `all_varchar = true`, picks the 14 `ODDS_COLUMNS` by header name
+  (`csv_header`, shared with `scripts/load_odds.py`) and converts them with
+  `TRY_CAST`. Column order, extra columns, a BOM and padded names no longer
+  matter. A missing column or file raises a one-line error (the CLI exits
+  without a traceback). An unreadable season, week, line or open price makes
+  the row `bad_odds`; a blank or unreadable `odds_id` fails the new
+  `stg_odds_missing_odds_id` check (the dupes checks now skip NULL ids).
+- **S2, markets.** `stg_odds.market = lower(trim(market))`; new status
+  `unknown_market` right after `bad_odds` for anything outside the 4 markets
+  built in `02` (blank included: `NULL NOT IN (...)` is not TRUE, so the
+  rule tests `market IS NULL` explicitly). A test pins the list to the
+  markets `player_projections` actually contains.

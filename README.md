@@ -47,6 +47,11 @@ The loader:
   add up.
 
 See the docstring in `scripts/load_odds.py` for the accepted spellings.
+
+The pipeline reads any odds file, loader output or hand-made, by column name:
+order doesn't matter and extra columns are ignored. A missing column stops the
+run with a one-line error. An unreadable cell labels that one line `bad_odds`,
+and a market the model doesn't project is labelled `unknown_market`.
 Query the result with `python3 scripts/q.py "SELECT ..."` (or the `duckdb`
 CLI if you have it); all outputs are plain tables.
 

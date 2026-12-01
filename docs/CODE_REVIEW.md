@@ -4,6 +4,11 @@ A review of every file in the repository after PRs #1–#3. Each finding below
 was reproduced on the real 2021–2024 nflverse data or the test fixtures, not
 inferred from reading alone.
 
+> **Status:** the two should-fix issues, S1 and S2, are **fixed in PR #4**,
+> the same PR that adds this review. Together they have 11 new tests in
+> `tests/test_odds_file.py`. 9 of them fail on the pre-fix code; the other 2
+> are guards that pass either way. Everything else below is still open.
+
 ## Verdict
 
 The pipeline is sound. Its core promises hold:
@@ -17,18 +22,17 @@ The pipeline is sound. Its core promises hold:
 - **No guessing.** An odds line that can't be tied to exactly one player who
   played that week is labelled and left out, never forced.
 
-There are **2 should-fix issues**. Both are in how the pipeline reads a
-*hand-made* odds file; odds produced by `scripts/load_odds.py` are not
-affected. There are **5 known modelling limitations**, all documented
-already, and **5 nits**. Nothing blocks using the code as it is with loader
-output.
+There were **2 should-fix issues**, both in how the pipeline read a
+*hand-made* odds file (loader output was never affected). **Both are fixed in
+PR #4.** There are **5 known modelling limitations**, all documented already,
+and **5 nits**, still open.
 
 | Area | Grade | One-line reason |
 |---|---|---|
 | Correctness | Strong | Leakage and grain are enforced by checks and tests, not by convention. |
-| Data handling | Good | Loader is robust; the pipeline's own odds reader is not (S1, S2). |
+| Data handling | Strong | Loader and pipeline both read odds files by name; a bad cell labels one row instead of crashing (S1, S2 fixed). |
 | Model | Basic, by design | Rolling average + pooled normal SD; fine as a baseline, not as an edge. |
-| Tests | Strong, heavy | 166 offline tests, ~17 s; the two adversarial files carry much of the weight. |
+| Tests | Strong, heavy | 177 offline tests, ~18 s; the two adversarial files carry much of the weight. |
 | Readability | Strong | Every SQL table states its grain; CTEs are one idea each. |
 | Operations | Good | `make data/odds/pipeline/test`; CI on 3.12 and 3.13. |
 
@@ -59,6 +63,13 @@ keys the same way.
 
 ### S1. The pipeline reads the odds CSV by position, not by name
 
+**Status: fixed in PR #4.** `create_raw_views` now reads every column as
+text, picks the 14 columns by header name with `csv_header` (shared with the
+loader) and converts them with `TRY_CAST`. A missing column or file stops the
+run with a one-line error. An unreadable season, week, line or open price
+makes that row `bad_odds`. A blank `odds_id` fails a new check,
+`stg_odds_missing_odds_id`.
+
 **Where:** `src/pipeline.py`, `create_raw_views`.
 `read_csv(..., header = true, columns = {...})` applies the names and types
 in the order listed and ignores the file's header.
@@ -82,6 +93,12 @@ a bad cell surfaces as `bad_odds`). Raise a clear error naming any missing
 column. Add the two cases above as tests.
 
 ### S2. An unknown or oddly written market is labelled `insufficient_history`
+
+**Status: fixed in PR #4.** `stg_odds` stores `lower(trim(market))`, and the
+new status `unknown_market` comes right after `bad_odds`. It also catches a
+blank market. That needs an explicit `market IS NULL`, because
+`NULL NOT IN (...)` is NULL, not TRUE. A test pins the list to the markets
+`02` builds.
 
 **Where:** `sql/03_market.sql`. `stg_odds` keeps `market` exactly as written,
 and `match_status` has no market check.
@@ -150,7 +167,7 @@ are repeated here because they decide how far any result can be trusted.
   - Every check is a "must return 0" query, and all failures are reported together.
   - The connection is closed when a run fails.
   - The FAKE banner checks both the file name and the `source` column.
-- **Watch:** S1.
+- **Watch:** nothing open (S1 fixed in PR #4).
 
 **`scripts/get_data.py`**
 - **Good:** downloads to `.part`, verifies the parquet, then renames, so an
@@ -198,7 +215,7 @@ are repeated here because they decide how far any result can be trusted.
   - Only LEFT JOINs to unique right-hand sides, so nothing fans out.
   - `match_status` checks run in a clear order.
   - Invalid American prices give NULL.
-- **Watch:** S2, N5.
+- **Watch:** N5 (S2 fixed in PR #4).
 
 **`04_eval.sql`**
 - **Good:**
@@ -234,15 +251,16 @@ are repeated here because they decide how far any result can be trusted.
 | `test_pipeline_contract.py` | 7 |
 | `test_staging.py` | 7 |
 | `test_get_data.py` | 5 |
-| **Total** | **166** (≈17 s, all offline) |
+| `test_odds_file.py` (S1, S2) | 11 |
+| **Total** | **177** (≈18 s, all offline) |
 
 **What the tests prove:**
 - Leakage is tested by mutation, not just by example.
 - Grain and row counts are asserted at every join.
 - Each fixture row exists for one stated reason, documented in
   `tests/fixtures/README.md`.
-- 13 deliberate one-line breaks to the SQL were applied during development,
-  and all but one were caught. The exception is `04`'s `ELSE 'push'`, which
+- 14 deliberate one-line breaks to the SQL were applied during development
+  and review, and all but one were caught. The exception is `04`'s `ELSE 'push'`, which
   earlier stages make unreachable; it is explained in the practice guide.
 
 **Tooling:**
@@ -255,9 +273,8 @@ are repeated here because they decide how far any result can be trusted.
 
 ## Recommended next steps, in order
 
-1. **S1:** read the pipeline's odds file by name. Small, and it closes the
-   last silent-failure path.
-2. **S2:** normalise `market` and add `unknown_market`. Small.
+1. ~~**S1:** read the pipeline's odds file by name.~~ Done in PR #4.
+2. ~~**S2:** normalise `market` and add `unknown_market`.~~ Done in PR #4.
 3. **N1, N3:** two comment fixes that protect the rewrite drills.
 4. **Real odds:** get historical snapshots and run `make odds` and
    `make pipeline ODDS=...`. Until then CLV, ROI and calibration are

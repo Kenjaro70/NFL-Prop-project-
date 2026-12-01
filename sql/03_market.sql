@@ -58,11 +58,14 @@ CREATE OR REPLACE TABLE stg_odds AS
 WITH
 -- Keep the raw columns, but rename the book's team spelling to team_raw and
 -- add the canonical team + the join key (same build_key as the stats side).
+-- The market is written the way 02_features.sql writes it: lowercase, no
+-- surrounding spaces, so " REC_YDS " and "rec_yds" are the same market.
 keyed AS (
     SELECT
-        raw_odds.* RENAME (team AS team_raw),
-        normalize_team(raw_odds.team)               AS team,
-        build_key(raw_odds.player_name, raw_odds.team) AS join_key
+        raw_odds.* RENAME (team AS team_raw, market AS market_raw),
+        normalize_team(raw_odds.team)                  AS team,
+        build_key(raw_odds.player_name, raw_odds.team) AS join_key,
+        lower(trim(raw_odds.market))                   AS market
     FROM raw_odds
 ),
 
@@ -134,7 +137,11 @@ ORDER BY odds_id;
 -- Only LEFT JOINs, and every right-hand side is unique on its join columns,
 -- so a line can never be duplicated ("fan out") or dropped. Lines that cannot
 -- be used are kept and labelled by match_status, checked IN THIS ORDER:
---   'bad_odds'             open_line missing, or an open price missing/invalid
+--   'bad_odds'             the row itself is unusable: season, week or
+--                          open_line missing/unreadable, or an open price
+--                          missing/invalid
+--   'unknown_market'       not one of the four markets 02_features.sql
+--                          projects (or blank), so it can never get a projection
 --   'no_player'            join_key never seen in that season, or the team is
 --                          unknown ('|?' keys never match, even each other)
 --   'no_game'              key known that season, but no game that week
@@ -215,10 +222,19 @@ labelled AS (
     SELECT
         *,
         CASE
-            -- imp_open_* is NULL when the price is NULL or not a valid American price
-            WHEN open_line IS NULL
+            -- imp_open_* is NULL when the price is NULL or not a valid American
+            -- price. season/week are NULL when the cell was blank or unreadable.
+            WHEN season IS NULL
+              OR week IS NULL
+              OR open_line IS NULL
               OR imp_open_over IS NULL
               OR imp_open_under IS NULL  THEN 'bad_odds'
+            -- Must list exactly the markets built in 02_features.sql
+            -- (a test checks that). "market IS NULL" is needed because
+            -- NULL NOT IN (...) is NULL, not TRUE, and would slip through.
+            WHEN market IS NULL
+              OR market NOT IN ('pass_yds', 'rush_yds', 'rec_yds', 'receptions')
+                                         THEN 'unknown_market'
             WHEN NOT key_in_season       THEN 'no_player'
             WHEN n_players IS NULL       THEN 'no_game'
             WHEN n_players > 1           THEN 'ambiguous_name'

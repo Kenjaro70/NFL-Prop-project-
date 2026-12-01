@@ -141,3 +141,82 @@ def test_projection_needs_three_prior_games_and_sd_needs_five_residuals(con):
     assert p.loc[p.n_prior_games < 3, "projection"].isna().all()
     assert p.loc[p.n_prior_games >= 3, "projection"].notna().all()
     assert p.loc[p.n_sd_obs < 5, "model_sd"].isna().all()
+
+
+# --------------------------------------------------------------------------- team shares
+def _manual_shares(stg: pd.DataFrame) -> pd.DataFrame:
+    """Recompute per-game target/carry share and their leak-free last-6 averages."""
+    stg = stg.copy()
+    totals = stg.groupby(["season", "week", "team"])[["targets", "carries"]].transform("sum")
+    stg["target_share"] = stg["targets"] / totals["targets"].replace(0, np.nan)
+    stg["carry_share"] = stg["carries"] / totals["carries"].replace(0, np.nan)
+    for share, feat in (("target_share", "avg_target_share_l6"),
+                        ("carry_share", "avg_carry_share_l6")):
+        # shift(1): never the current game; rolling(6) skips NaN like SQL avg()
+        stg[feat] = stg.groupby("player_id")[share].transform(
+            lambda s: s.astype(float).shift(1).rolling(6, min_periods=1).mean()
+        )
+    return stg
+
+
+def test_share_features_match_manual_strictly_earlier_games(con):
+    stg = frame(con, "SELECT * FROM stg_player_week ORDER BY player_id, season, week")
+    expected = _manual_shares(stg)
+    f = features(con)
+    for feat in ("avg_target_share_l6", "avg_carry_share_l6"):
+        np.testing.assert_allclose(
+            f[feat].astype(float).to_numpy(), expected[feat].to_numpy(), equal_nan=True,
+            err_msg=feat,
+        )
+
+
+def test_shares_are_between_zero_and_one(con):
+    [(bad,)] = con.execute("""
+        SELECT count(*) FROM player_features
+        WHERE avg_target_share_l6 NOT BETWEEN 0 AND 1
+           OR avg_carry_share_l6  NOT BETWEEN 0 AND 1
+    """).fetchall()
+    assert bad == 0
+
+
+def test_only_receiver_on_team_has_full_target_share(con):
+    # DJ Moore is the only CHI player in the fixture: every game share is 1.0,
+    # so every non-NULL average is exactly 1.0.
+    vals = [r[0] for r in con.execute(f"""
+        SELECT avg_target_share_l6 FROM player_features
+        WHERE player_id = '{DJ_MOORE}' AND game_seq > 1
+    """).fetchall()]
+    assert vals and all(v == pytest.approx(1.0) for v in vals)
+
+
+def test_traded_player_share_uses_team_at_game_time(con):
+    # Marquise Brown moves ARI -> KC at 2023 week 4. At ARI Brown is the only
+    # receiver (share 1.0); at KC Brown shares targets with Kelce. The 2023
+    # week 6 feature averages Brown's last 6 games: 2022 w6, 2023 w1-3 at ARI
+    # (1.0 each) and 2023 w4-5 at KC (< 1.0).
+    stg = frame(con, "SELECT * FROM stg_player_week ORDER BY player_id, season, week")
+    exp = _manual_shares(stg)
+    row = exp[(exp.player_id == "00-0000004") & (exp.season == 2023) & (exp.week == 6)]
+    [(got,)] = con.execute("""
+        SELECT avg_target_share_l6 FROM player_features
+        WHERE player_id = '00-0000004' AND season = 2023 AND week = 6
+    """).fetchall()
+    assert got == pytest.approx(float(row["avg_target_share_l6"].iloc[0]))
+    assert got < 1.0
+
+
+def test_unknown_team_keeps_row_with_null_share(stats_frame, run_on_frame, tmp_path):
+    # An unrecognised team code gives team = NULL. The team-total join must
+    # not drop the player's rows; the share is just NULL.
+    df = stats_frame.copy()
+    df.loc[df.player_id == "00-0000007", "recent_team"] = "XXX"
+    con = run_on_frame(df, tmp_path)
+    try:
+        [(n, n_null)] = con.execute("""
+            SELECT count(*), count(*) FILTER (WHERE avg_target_share_l6 IS NULL)
+            FROM player_features WHERE player_id = '00-0000007'
+        """).fetchall()
+        assert n == 12
+        assert n_null == 12
+    finally:
+        con.close()

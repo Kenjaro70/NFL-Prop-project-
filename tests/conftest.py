@@ -146,4 +146,6 @@ def feature_cols() -> list[str]:
         "avg_rec_yds_l6",
         "avg_targets_l6",
         "avg_receptions_l6",
+        "avg_target_share_l6",
+        "avg_carry_share_l6",
     ]

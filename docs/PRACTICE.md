@@ -215,8 +215,8 @@ So no row can be duplicated either. The `market_fanout` check and
 
 Two reasons:
 
-1. **Team at game time.** A line saying "McCaffrey, SF" in a week he played
-   for CAR shouldn't silently match his CAR game.
+1. **Team at game time.** A line saying "McCaffrey, SF" in a week McCaffrey
+   played for CAR shouldn't silently match the CAR game.
 2. **No identity leakage.** If a second player with the same name joins the
    team later, a season-level lookup would turn an *earlier* line ambiguous.
    That means the future changed the past.
@@ -427,9 +427,9 @@ ORDER BY week;
 ```
 Week 1's `prev_game` is NULL *within this filtered view*. But `WHERE` runs
 before the window, so 2022 rows are gone; drop the `season = 2023` filter and
-week 1 would see his last 2022 game. That's a big gotcha.
+week 1 would see St. Brown's last 2022 game. That's a big gotcha.
 
-After week 4 the next row is week 6: he didn't play in week 5, and `lag`
+After week 4 the next row is week 6: St. Brown didn't play in week 5, and `lag`
 just takes the previous *row*, not the previous week.
 </details>
 

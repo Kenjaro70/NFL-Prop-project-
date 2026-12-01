@@ -102,7 +102,7 @@ ORDER BY player_id, season, week;
 -- player_name_xwalk
 -- Grain: player_id, season, join_key
 --
--- A traded player gets one row per team he played for that season
+-- A traded player gets one row per team they played for that season
 -- (e.g. marquisebrown|ARI and marquisebrown|KC).
 --
 -- is_ambiguous (DESCRIPTIVE ONLY): more than one distinct player_id shares the

@@ -175,3 +175,31 @@ Quickstart, table lineage (`raw_player_stats → stg_player_week / player_name_x
 11. **All ROI/CLV/calibration numbers are from FAKE odds** — real historical lines are a future data source.
 12. Pinned to the legacy `player_stats` release.
 13. **Evaluation set is selected on outcome.** nflverse omits most zero-stat games, so a line where the player was active but recorded nothing falls out as `no_game` instead of being graded (a near-certain under). This biases ROI and calibration toward overs. Future fix: a roster / snap-count source to know who was active.
+
+## 5. Follow-up work (after PR #1)
+
+### 5.1 Odds loader: `scripts/load_odds.py` + `sql/loaders/odds_from_snapshots.sql`
+- Input: snapshot CSV, one row per (snapshot_time, book, player, market, side).
+  Required `book, season, week, player_name, team, market, side, line, price,
+  snapshot_time`; optional `commence_time`.
+- `snapshot_rows`: every input row plus `drop_reason` (first match wins):
+  `unknown_market`, `unknown_side`, `missing_line_or_price`, `invalid_price`
+  (|price| < 100), `after_kickoff` (snapshot_time > commence_time).
+- `paired`: exactly one over and one under per (line key, snapshot_time, line).
+- Main line per snapshot: the pair with no-vig P(over) nearest 0.5 (ties: lower
+  line). Open = first snapshot, close = last, per (book, season, week,
+  player_name, team, market).
+- `loader_report` accounts for every input row; output columns match
+  `src/pipeline.py` ODDS_COLUMNS.
+- `src/pipeline.py` prints the FAKE banner when the file name OR any `source`
+  value contains FAKE.
+
+### 5.2 Team-share features in `player_features`
+- `team_week`: sum of targets and carries per (season, week, team) over
+  `stg_player_week`; `game_shares` LEFT JOINs it (NULL team -> NULL share,
+  rows never dropped).
+- `avg_target_share_l6`, `avg_carry_share_l6` use the same `last6` window.
+- Risk: the denominator only counts recorded QB/RB/WR/TE rows.
+
+### 5.3 CI: `.github/workflows/tests.yml`
+- `make test` on Python 3.12 and 3.13 for every pull request and push to main.

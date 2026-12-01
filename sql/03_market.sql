@@ -124,7 +124,7 @@ ORDER BY odds_id;
 -- Matching happens at PLAYER-WEEK grain: an odds row (season, week, join_key)
 -- is resolved against the stg_player_week rows of THAT SAME week. That means
 --   * the team must be the player's team AT GAME TIME. A stale team on the
---     line ("McCaffrey, SF" in a week he played for CAR) does not match;
+--     line ("McCaffrey, SF" in a week McCaffrey played for CAR) does not match;
 --   * "ambiguous" means >1 different players with that join_key played in
 --     that same week. A namesake who joins the team later cannot change how
 --     an earlier line was matched (that would be leakage through identity).

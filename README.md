@@ -72,6 +72,7 @@ browser.
 | `sql/loaders/odds_from_snapshots.sql` | pairing, kickoff filter, main line, open/close |
 | `.github/workflows/tests.yml` | runs `make test` on every pull request |
 | `docs/PRACTICE.md`, `docs/practice.html` | study guide (the HTML version has click-to-reveal answers) |
+| `docs/CODE_REVIEW.md` | review of the whole codebase: verdict, open issues, limitations, next steps |
 
 ## Table lineage
 

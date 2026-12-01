@@ -80,5 +80,12 @@ snapshot time). Also invented. Each group of rows tests one loader rule:
 | 2 | D.J. Moore receptions | over price 0 | `invalid_price`; the under is left `unpaired` |
 | 1 | Kelce rec_yds, side `yes` | unreadable side | `unknown_side` |
 
-27 input rows in, 5 lines out. Run through the pipeline with the stats
-fixture, all 5 are `matched`.
+27 input rows in, 5 lines out. The report places every row exactly once:
+2 `after_kickoff` + 1 `invalid_price` + 1 `unknown_market` + 1 `unknown_side`
++ 2 `unpaired` + 4 `alternate_line` + 16 `main_line` = 27. Run through the
+pipeline with the stats fixture, all 5 lines are `matched`.
+
+Harder cases (duplicates, conflicting prices, reordered or extra columns,
+byte-order marks, naive timestamps, spelling changes between snapshots) are
+built in `tests/test_adversarial_loader.py` with small CSVs written to a
+temporary folder.

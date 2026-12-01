@@ -12,10 +12,10 @@ data:
 
 odds:
 	@test -n "$(SNAPSHOTS)" || (echo "usage: make odds SNAPSHOTS=path/to/snapshots.csv" && exit 2)
-	$(PY) scripts/load_odds.py $(SNAPSHOTS) --out data/odds/odds.csv
+	$(PY) scripts/load_odds.py "$(SNAPSHOTS)" --out data/odds/odds.csv
 
 pipeline:
-	$(PY) -m src.pipeline --db data/nfl.duckdb --odds $(ODDS)
+	$(PY) -m src.pipeline --db data/nfl.duckdb --odds "$(ODDS)"
 
 test:
 	$(PY) -m pytest -q

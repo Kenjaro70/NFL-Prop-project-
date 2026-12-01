@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Study guide for this repo. Open the file in a browser. Generated from the same
+     content as docs/PRACTICE.md; progress and drafts are saved in your browser only. -->
+<title>Prop Pipeline Practice</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~70ch) under a sticky header whose progress bar is a football field. */
+:root {
+  --bg: #f5f7f4;
+  --surface: #ffffff;
+  --fg: #17201a;
+  --muted: #59665c;
+  --line: #d7dfd8;
+  --accent: #1d6a43;
+  --accent-ink: #ffffff;
+  --accent-soft: #e2efe6;
+  --code-bg: #eef2ee;
+  --warn: #9a4f14;
+  --warn-soft: #fbeee2;
+  --kw: #1d6a43;
+  --str: #9a4f14;
+  --num: #6a3fa0;
+  --cmt: #7b877e;
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1411; --surface: #161d18; --fg: #e3eae4; --muted: #9aa79d; --line: #2a352d;
+    --accent: #6cc493; --accent-ink: #0f1411; --accent-soft: #1a2b20; --code-bg: #121a15;
+    --warn: #e5a066; --warn-soft: #2b2017; --kw: #7fd0a2; --str: #e5a066; --num: #c3a3ee; --cmt: #7d8a80;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1411; --surface: #161d18; --fg: #e3eae4; --muted: #9aa79d; --line: #2a352d;
+  --accent: #6cc493; --accent-ink: #0f1411; --accent-soft: #1a2b20; --code-bg: #121a15;
+  --warn: #e5a066; --warn-soft: #2b2017; --kw: #7fd0a2; --str: #e5a066; --num: #c3a3ee; --cmt: #7d8a80;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 7.5rem); }
+body {
+  background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+}
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px);
+  z-index: 10; background: var(--surface);
+}
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+/* ---------- header ---------- */
+.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.top-inner {
+  max-width: 76rem; margin: 0 auto;
+  padding-block: .6rem .7rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: .5rem;
+}
+.top-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; justify-content: space-between; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 1.35rem; letter-spacing: .02em; text-transform: uppercase; margin: 0; line-height: 1.1; }
+.brand span { color: var(--accent); }
+.tools { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.btn {
+  font: 500 .82rem/1 var(--font-body); padding: .5rem .75rem; border-radius: 6px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* progress bar drawn as a field: end zones + yard lines every 10% */
+.field-wrap { display: flex; align-items: center; gap: .75rem; }
+.field {
+  position: relative; flex: 1; height: 22px; border-radius: 4px; overflow: hidden;
+  background: var(--accent-soft); border: 1px solid var(--line); min-width: 0;
+}
+.field-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); opacity: .85; transition: width .35s ease; }
+.field-lines { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(10, 1fr); pointer-events: none; }
+.field-lines span { border-left: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); position: relative; }
+.field-lines span:first-child { border-left: 0; }
+.field-lines span b {
+  position: absolute; left: -.55em; top: 50%; transform: translateY(-50%);
+  font: 600 .62rem/1 var(--font-display); color: var(--fg); opacity: .55; letter-spacing: .02em;
+}
+.field-stat { font: 600 .95rem/1 var(--font-display); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); }
+.field-stat strong { color: var(--fg); }
+
+.toc { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: thin; margin: 0 -.25rem; padding-bottom: 2px; }
+.toc a {
+  flex: none; text-decoration: none; color: var(--muted); font: 600 .86rem/1 var(--font-display);
+  letter-spacing: .06em; text-transform: uppercase; padding: .4rem .5rem; border-radius: 4px;
+}
+.toc a:hover, .toc a.on { color: var(--accent); background: var(--accent-soft); }
+
+/* ---------- main column ---------- */
+main {
+  max-width: 76rem; margin: 0 auto;
+  padding-block: 2rem 5rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.col { max-width: 46rem; }
+.intro { padding-block: .5rem 1.5rem; }
+.intro h2 { font-family: var(--font-display); font-weight: 700; font-size: clamp(2rem, 5vw, 3rem); line-height: 1; text-transform: uppercase; margin: 0 0 .75rem; text-wrap: balance; letter-spacing: .01em; }
+.intro p { margin: 0 0 .75rem; color: var(--muted); max-width: 62ch; }
+
+section.part { padding-top: 2.5rem; margin-top: 2.5rem; border-top: 1px solid var(--line); }
+.part-head { display: flex; align-items: baseline; gap: .75rem; margin-bottom: 1rem; }
+.part-num { font: 700 1rem/1 var(--font-display); color: var(--accent); letter-spacing: .06em; }
+.part h2 { font-family: var(--font-display); font-weight: 700; font-size: 1.9rem; line-height: 1.05; text-transform: uppercase; margin: 0; letter-spacing: .01em; text-wrap: balance; }
+.part h3 { font-family: var(--font-display); font-weight: 600; font-size: 1.3rem; text-transform: uppercase; letter-spacing: .03em; margin: 2rem 0 .75rem; }
+.part > p, .col > p, .col li { max-width: 66ch; }
+.lede { color: var(--muted); }
+
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .08em .32em; border-radius: 3px; }
+/* long table/test names in running text wrap instead of widening the page */
+:not(pre) > code { overflow-wrap: anywhere; }
+pre { margin: 0; }
+.code {
+  position: relative; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px;
+  overflow-x: auto; margin: .75rem 0;
+}
+.code pre { padding: .85rem 1rem; font: 400 .84rem/1.55 var(--font-mono); white-space: pre; }
+.code pre code { background: none; padding: 0; font-size: inherit; }
+.copy {
+  position: absolute; top: .4rem; right: .4rem; font: 500 .72rem/1 var(--font-body);
+  padding: .35rem .5rem; border-radius: 4px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer;
+}
+.copy:hover { color: var(--accent); border-color: var(--accent); }
+/* highlight.js tokens, themed */
+.hljs-keyword, .hljs-built_in, .hljs-type { color: var(--kw); font-weight: 500; }
+.hljs-string { color: var(--str); }
+.hljs-number, .hljs-literal { color: var(--num); }
+.hljs-comment { color: var(--cmt); font-style: italic; }
+
+.callout {
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft);
+  border-radius: 6px; padding: .8rem 1rem; margin: 1rem 0;
+}
+.callout strong { color: var(--warn); }
+
+/* big picture: pipeline stages */
+.flow { display: grid; gap: .5rem; margin: 1rem 0; }
+.stage { display: grid; grid-template-columns: 8.5rem 1fr; gap: 1rem; align-items: start; padding: .75rem 0; border-bottom: 1px dashed var(--line); }
+.stage:last-child { border-bottom: 0; }
+.stage-file { font: 500 .82rem/1.4 var(--font-mono); color: var(--accent); padding-top: .15rem; }
+.stage-body { min-width: 0; }
+.stage-body div { margin-bottom: .2rem; }
+.stage-body .grain { color: var(--muted); font-size: .88rem; }
+.ideas { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); margin: 1rem 0; }
+.idea { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; }
+.idea h4 { font: 700 1.15rem/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 .4rem; color: var(--accent); }
+.idea p { margin: 0; font-size: .93rem; }
+
+/* question / exercise cards */
+.item {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 1rem 1.1rem; margin: .9rem 0;
+}
+.item.done { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.item-head { display: flex; gap: .75rem; align-items: baseline; }
+.tag { flex: none; font: 700 .95rem/1 var(--font-display); letter-spacing: .05em; color: var(--accent); min-width: 2.4rem; font-variant-numeric: tabular-nums; }
+.prompt { flex: 1; min-width: 0; font-weight: 500; }
+.prompt p { margin: 0 0 .4rem; }
+.got {
+  flex: none; display: inline-flex; gap: .35rem; align-items: center; font-size: .78rem; color: var(--muted);
+  cursor: pointer; user-select: none; white-space: nowrap;
+}
+.got input { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0; }
+.draft { margin-top: .6rem; }
+.draft label { display: block; font: 600 .78rem/1 var(--font-display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: .3rem; }
+.draft textarea {
+  width: 100%; min-height: 5.5rem; resize: vertical; font: 400 .84rem/1.5 var(--font-mono);
+  background: var(--code-bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .75rem;
+}
+.draft textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+details.answer { margin-top: .7rem; }
+details.answer > summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: .45rem;
+  font: 600 .9rem/1 var(--font-display); text-transform: uppercase; letter-spacing: .07em;
+  color: var(--accent); padding: .45rem .7rem; border: 1px solid var(--accent); border-radius: 5px;
+}
+details.answer > summary::-webkit-details-marker { display: none; }
+details.answer > summary::before { content: "+"; font: 600 1rem/1 var(--font-mono); }
+details.answer[open] > summary::before { content: "\2212"; }
+details.answer > summary .shut { display: none; }
+details.answer[open] > summary .open { display: none; }
+details.answer[open] > summary .shut { display: inline; }
+details.answer[open] > summary { background: var(--accent); color: var(--accent-ink); }
+.ans { margin-top: .75rem; padding-left: .9rem; border-left: 3px solid var(--accent-soft); }
+.ans p { margin: 0 0 .6rem; }
+.ans p:last-child { margin-bottom: 0; }
+.ans ul { margin: 0 0 .6rem; padding-left: 1.2rem; }
+
+/* tables */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+th, td { text-align: left; padding: .55rem .8rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 .82rem/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.day { font: 700 1rem/1.2 var(--font-display); color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.chk { width: 3rem; }
+td.chk input { accent-color: var(--accent); width: 1.05rem; height: 1.05rem; }
+tr.done td:not(.chk) { color: var(--muted); }
+tr.done td.do { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+
+ol.steps, ul.plain { padding-left: 1.3rem; }
+ol.steps li, ul.plain li { margin-bottom: .35rem; }
+.dl { display: grid; grid-template-columns: minmax(8rem, 12rem) 1fr; gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.dl dt, .dl dd { margin: 0; padding: .6rem .85rem; border-bottom: 1px solid var(--line); }
+.dl dt { font-weight: 600; background: var(--bg); }
+.dl dt:last-of-type, .dl dd:last-of-type { border-bottom: 0; }
+
+footer { margin-top: 4rem; color: var(--muted); font-size: .85rem; }
+
+@media (max-width: 560px) {
+  .stage { grid-template-columns: 1fr; gap: .2rem; }
+  .item-head { flex-wrap: wrap; }
+  .got { margin-left: 3.15rem; }
+  .dl { grid-template-columns: 1fr; }
+  .dl dt { border-bottom: 0; padding-bottom: .1rem; }
+}
+@media (prefers-reduced-motion: reduce) { .field-fill { transition: none; } html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+
+<style>body { margin: 0; } [hidden] { display: none !important; } img { max-width: 100%; }</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="top-row">
+      <h1 class="brand">Prop Pipeline <span>Practice</span></h1>
+      <div class="tools">
+        <button class="btn" type="button" id="btn-expand">Show all answers</button>
+        <button class="btn" type="button" id="btn-collapse">Hide all answers</button>
+        <button class="btn" type="button" id="btn-reset">Reset progress</button>
+      </div>
+    </div>
+    <div class="field-wrap" aria-label="Progress">
+      <div class="field" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="field">
+        <div class="field-fill" id="field-fill"></div>
+        <div class="field-lines" aria-hidden="true">
+          <span></span><span><b>10</b></span><span><b>20</b></span><span><b>30</b></span><span><b>40</b></span>
+          <span><b>50</b></span><span><b>40</b></span><span><b>30</b></span><span><b>20</b></span><span><b>10</b></span>
+        </div>
+      </div>
+      <div class="field-stat"><strong id="stat-done">0</strong> / <span id="stat-total">0</span> done</div>
+    </div>
+    <nav class="toc" aria-label="Sections">
+      <a href="#setup">Setup</a>
+      <a href="#big-picture">Big picture</a>
+      <a href="#tour">Guided tour</a>
+      <a href="#exercises">Exercises</a>
+      <a href="#spot-the-bug">Spot the bug</a>
+      <a href="#drills">Rewrite drills</a>
+      <a href="#glossary">Glossary</a>
+      <a href="#plan">Study plan</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="col">
+
+<div class="intro">
+  <h2>Learn the pipeline, then rewrite it yourself</h2>
+  <p>A study guide for the NFL player-prop project: what each SQL file does (pipeline and odds loader), exercises that run against the real 2021–2024 data, and drills where the test suite grades your rewrite.</p>
+  <p>Try every question before opening its answer. Use the draft boxes to write your query first. Your drafts and the "got it" checkmarks are saved in this browser only.</p>
+</div>
+
+<!-- ======================= 0 SETUP ======================= -->
+<section class="part" id="setup">
+  <div class="part-head"><span class="part-num">00</span><h2>Setup</h2></div>
+  <div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-bash">pip install -r requirements.txt
+make data        # downloads 2021-2024 nflverse player stats into data/raw/
+make pipeline    # builds data/nfl.duckdb (prints a loud FAKE-odds banner)
+make test        # the whole test suite, all offline</code></pre></div>
+  <p>Run any query against the database:</p>
+  <div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-bash">python3 scripts/q.py "SELECT * FROM stg_player_week LIMIT 5"
+python3 scripts/q.py scratch/my_query.sql     # or put the query in a file</code></pre></div>
+  <p class="lede">The example results below come from the nflverse files as downloaded in November 2026. nflverse sometimes corrects stats, so a number may move slightly. If yours is close, you're right.</p>
+  <div class="callout"><strong>The odds are fake.</strong> <code>tests/fixtures/FAKE_odds.csv</code> has 12 invented lines, there only so <code>03</code> and <code>04</code> have something to run on. The SQL is real; the CLV, ROI and calibration numbers mean nothing.</div>
+</section>
+
+<!-- ======================= 1 BIG PICTURE ======================= -->
+<section class="part" id="big-picture">
+  <div class="part-head"><span class="part-num">01</span><h2>The big picture</h2></div>
+  <p><code>src/pipeline.py</code> opens DuckDB, registers the Python functions SQL can call (<code>normalize_name</code>, <code>normalize_team</code>, <code>canonical_name</code>, <code>build_key</code>, <code>normal_cdf</code>), creates two views over the raw files, runs the four SQL files in order, then runs checks that must return 0.</p>
+  <div class="flow">
+    <div class="stage"><div class="stage-file">load_odds.py</div><div class="stage-body"><div>Optional first step for real odds: <code>sql/loaders/odds_from_snapshots.sql</code> turns vendor snapshots into <code>data/odds/odds.csv</code></div><div class="grain">Same columns as the fake odds file. Then <code>make pipeline ODDS=data/odds/odds.csv</code>.</div></div></div>
+    <div class="stage"><div class="stage-file">raw views</div><div class="stage-body"><div><code>raw_player_stats</code> over the parquet files, <code>raw_odds</code> over the fake CSV</div><div class="grain">The only place a file path appears.</div></div></div>
+    <div class="stage"><div class="stage-file">01_staging.sql</div><div class="stage-body"><div><code>stg_player_week</code> — 1 row per player per week</div><div><code>player_name_xwalk</code> — 1 row per player, season and team key</div></div></div>
+    <div class="stage"><div class="stage-file">02_features.sql</div><div class="stage-body"><div><code>player_features</code> — last-6-game averages and team shares, earlier games only</div><div><code>player_projections</code> — 1 row per player, week and market</div></div></div>
+    <div class="stage"><div class="stage-file">03_market.sql</div><div class="stage-body"><div><code>stg_odds</code> — no-vig probabilities and the join key</div><div><code>market_lines</code> — 1 row per odds line, with <code>match_status</code> and P(over)</div></div></div>
+    <div class="stage"><div class="stage-file">04_eval.sql</div><div class="stage-body"><div><code>bet_results</code>, <code>clv_summary</code>, <code>calibration_buckets</code></div></div></div>
+  </div>
+  <h3>Three ideas that run through everything</h3>
+  <div class="ideas">
+    <div class="idea"><h4>Grain</h4><p>Every table has a comment saying what one row means. Most bugs are grain bugs: a join that turns 1 row into 2, or one that drops rows.</p></div>
+    <div class="idea"><h4>No leakage</h4><p>A feature for game <em>t</em> may only use games before <em>t</em>. <code>ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING</code> enforces it.</p></div>
+    <div class="idea"><h4>Never guess identity</h4><p>When a name and team could mean two players, or none, the line gets a label and is left out. It is never forced to match.</p></div>
+  </div>
+</section>
+
+<!-- ======================= 2 TOUR ======================= -->
+<section class="part" id="tour">
+  <div class="part-head"><span class="part-num">02</span><h2>Guided tour</h2></div>
+  <p class="lede">Read each file top to bottom, then answer its questions without looking back.</p>
+
+  <h3><code>src/resolve.py</code></h3>
+  <p><code>normalize_name("Amon-Ra St. Brown")</code> gives <code>"amonrastbrown"</code>, and <code>"Kenneth Walker III"</code> gives <code>"kennethwalker"</code>. <code>build_key(name, team)</code> gives <code>"name|TEAM"</code>. Both the stats side (01) and the odds side (03) build keys with this one function, so the keys line up.</p>
+
+  <div class="item" data-key="q1"><div class="item-head"><span class="tag">Q1</span><div class="prompt"><p>Why is the team part of the key, and not just the name?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Two players can share a name: there were two Mike Williams in the NFL. Adding the team separates most of them. It also gives a traded player one key per team, which matches how sportsbooks list players.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q2"><div class="item-head"><span class="tag">Q2</span><div class="prompt"><p>What does an unknown team turn into, and why doesn't it match anything?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><code>build_key</code> writes <code>?</code> for the team, giving <code>djmoore|?</code>. In <code>03_market.sql</code> both lookups require <code>o.join_key NOT LIKE '%|?'</code>. "Unknown" is not a team, so two unknowns must not count as the same team. The test <code>test_unknown_team_on_both_sides_is_never_matched</code> caught exactly this bug before it was fixed.</p>
+    </div></details></div>
+
+  <h3><code>sql/01_staging.sql</code></h3>
+  <div class="item" data-key="q3"><div class="item-head"><span class="tag">Q3</span><div class="prompt"><p>Name the two CTEs in <code>stg_player_week</code> and say what each one is for.</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><code>reg_season_skill</code> filters rows: regular season, and QB/RB/WR/TE only.</p>
+      <p><code>cleaned</code> fixes types, turns NULLs into 0 with <code>coalesce</code>, renames <code>recent_team</code> to <code>team</code>, and adds <code>week_index</code>, <code>name_key</code> and <code>join_key</code>.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q4"><div class="item-head"><span class="tag">Q4</span><div class="prompt"><p>Why doesn't this file remove duplicate rows?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>If the source ever has two rows for the same player-week, that's a data problem we want to <em>see</em>. A <code>DISTINCT</code> would hide it. Instead the pipeline check <code>stg_player_week_dupes</code> and the test <code>test_stg_one_row_per_player_week</code> fail loudly.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q5"><div class="item-head"><span class="tag">Q5</span><div class="prompt"><p>Why is <code>week_index = season*100 + week</code>? Why not just sort by week?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>The project spans several seasons. 2023 week 18 is 202318 and 2024 week 1 is 202401, so one integer sorts correctly across seasons. <code>02</code> uses it as the <code>ORDER BY</code> for a <code>RANGE</code> window, which needs a single numeric sort key.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q6"><div class="item-head"><span class="tag">Q6</span><div class="prompt"><p>What is the grain of <code>player_name_xwalk</code>, and why does a traded player get 2 rows?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>One row per (player_id, season, join_key). The key includes the team, so Marquise Brown on ARI and on KC are two different keys. A book lists a player under the team they're on at game time, so we need both.</p>
+    </div></details></div>
+
+  <h3><code>sql/02_features.sql</code></h3>
+  <div class="item" data-key="q7"><div class="item-head"><span class="tag">Q7</span><div class="prompt"><p>Read the <code>WINDOW last6</code> clause aloud in plain English.</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>"For each player, line up their games in date order. For the current game, look at the up-to-6 games <em>before</em> it, not including this game itself."</p>
+      <ul><li><code>PARTITION BY</code> = per player</li><li><code>ORDER BY</code> = date order</li><li><code>ROWS</code> = count rows (games), not weeks</li><li><code>… AND 1 PRECEDING</code> = stop one row before the current one</li></ul>
+    </div></details></div>
+
+  <div class="item" data-key="q8"><div class="item-head"><span class="tag">Q8</span><div class="prompt"><p>A player misses week 3. In week 4, how many prior games are in the window? Why?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Two: weeks 1 and 2. <code>ROWS</code> counts rows, and there's no row for a game that wasn't played. Under <code>RANGE</code> with <code>week_index</code>, the frame would be defined by week <em>values</em> instead. See <code>test_window_counts_games_not_weeks</code>.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q9"><div class="item-head"><span class="tag">Q9</span><div class="prompt"><p>Why <code>UNION ALL</code> four SELECTs to make <code>player_projections</code>?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>It turns one wide row (all stats) into up to four long rows (one per market), each with its own position filter, so there are no QB receiving props. DuckDB's <code>UNPIVOT</code> could do this, but the UNION ALL makes the filters obvious.</p>
+      <p>Use <code>UNION ALL</code>, not <code>UNION</code>: <code>UNION</code> also removes duplicates, which wastes time and could hide a bug.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q10"><div class="item-head"><span class="tag">Q10</span><div class="prompt"><p>The <code>model_sd</code> window uses <code>RANGE</code>, not <code>ROWS</code>. What would go wrong with <code>ROWS</code>?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>The partition is per <em>market</em>, so many players share the same week. With <code>ROWS … 1 PRECEDING</code>, a row could see other players' rows from the <strong>same week</strong> that happen to sort before it. That's leakage: those games haven't finished when you bet.</p>
+      <p><code>RANGE … 1 PRECEDING</code> on <code>week_index</code> excludes every row with the current week's value. Spot-the-bug <strong>B</strong> breaks exactly this, and 10 tests fail.</p>
+    </div></details></div>
+
+  <h3><code>sql/03_market.sql</code></h3>
+  <div class="item" data-key="q11"><div class="item-head"><span class="tag">Q11</span><div class="prompt"><p>What's a <code>MACRO</code>, and what do <code>american_to_prob(-110)</code> and <code>american_to_prob(+150)</code> return?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>A macro is a reusable SQL expression, like a small function. −110 gives 110/210 = 0.524. +150 gives 100/250 = 0.400. Prices strictly between −100 and +100 return NULL, because they aren't valid American odds.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q12"><div class="item-head"><span class="tag">Q12</span><div class="prompt"><p>What does "no-vig" mean? Compute it for over −130 / under +110.</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>The over's implied probability is 130/230 = 0.5652, and the under's is 100/210 = 0.4762. Together they sum to 1.0414; the extra 0.0414 is the book's margin (the vig).</p>
+      <p>Divide each by the sum: the no-vig over is 0.5652 / 1.0414 = <strong>0.5427</strong>. Exercise 4.3 does this in SQL.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q13"><div class="item-head"><span class="tag">Q13</span><div class="prompt"><p>Why is <code>market_lines</code> guaranteed to have exactly one row per odds line?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Every join is a <code>LEFT JOIN</code>, so no odds row is dropped. Each right-hand table is unique on its join columns, so no row can be duplicated either:</p>
+      <ul><li><code>season_keys</code> is <code>SELECT DISTINCT</code></li><li><code>week_keys</code> is a <code>GROUP BY</code> on season, week and join_key</li><li><code>player_projections</code> is unique per player, week and market</li></ul>
+      <p>The <code>market_fanout</code> check and <code>test_market_join_has_no_fanout</code> prove it.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q14"><div class="item-head"><span class="tag">Q14</span><div class="prompt"><p>Why match odds to the player's game in that same week, not just the season?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Team at game time.</strong> A line saying "McCaffrey, SF" in a week he played for CAR shouldn't silently match his CAR game.</p>
+      <p><strong>No identity leakage.</strong> If a second player with the same name joins the team later, a season-level lookup would turn an <em>earlier</em> line ambiguous. That means the future changed the past.</p>
+      <p>Matching per week also mirrors the sportsbook rule: a prop on a player who doesn't play is void.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q15"><div class="item-head"><span class="tag">Q15</span><div class="prompt"><p>List the <code>match_status</code> values in the order they're checked. Why does the order matter?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><code>bad_odds</code> → <code>no_player</code> → <code>no_game</code> → <code>ambiguous_name</code> → <code>insufficient_history</code> → <code>matched</code>.</p>
+      <p>A <code>CASE</code> returns the first true branch. A row with bad odds <em>and</em> an unknown player should report the most basic problem first.</p>
+    </div></details></div>
+
+  <h3><code>sql/04_eval.sql</code></h3>
+  <div class="item" data-key="q16"><div class="item-head"><span class="tag">Q16</span><div class="prompt"><p>How does the model pick a side?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Bet the over if the model's P(over) ≥ the market's no-vig P(over) at the open; otherwise bet the under. <code>edge_over</code> is that difference.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q17"><div class="item-head"><span class="tag">Q17</span><div class="prompt"><p>Define CLV in points for an over bet and an under bet. Why is <code>clv_prob</code> sometimes NULL?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <ul><li><strong>Over:</strong> <code>close_line − open_line</code>. The line rising means the market agreed with you.</li><li><strong>Under:</strong> <code>open_line − close_line</code>.</li></ul>
+      <p><code>clv_prob</code> compares no-vig probabilities at open and close, which only makes sense for the <em>same</em> line. When the line moved, it's NULL.</p>
+    </div></details></div>
+
+  <div class="item" data-key="q18"><div class="item-head"><span class="tag">Q18</span><div class="prompt"><p>What does a calibration bucket tell you? What does <code>gap &gt; 0</code> mean?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>A bucket groups the bets the model said had, say, a 60–70% chance of going over. If the model is honest, about 65% of them should go over.</p>
+      <p><code>gap</code> = actual over rate − average predicted probability. A positive gap means overs hit <em>more</em> often than the model said, so it was too pessimistic.</p>
+    </div></details></div>
+
+  <h3><code>sql/02_features.sql</code> again: team shares</h3>
+  <p><code>player_features</code> also carries <code>avg_target_share_l6</code> and <code>avg_carry_share_l6</code>: the player's share of the team's targets (carries) per game, averaged over the same last-6 window. Two CTEs build it: <code>team_week</code> (team totals per game) and <code>game_shares</code> (each player's share of them).</p>
+  <div class="item" data-key="q19"><div class="item-head"><span class="tag">Q19</span><div class="prompt"><p>A share for game <em>t</em> divides by the team's total in game <em>t</em>. Isn't that leakage?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>No. The per-game share for game <em>t</em> is only ever averaged into <em>later</em> games, because the window still ends at <code>1 PRECEDING</code>. Game <em>t</em>'s own feature uses games before <em>t</em>.</p>
+      <p>The leakage tests mutate a teammate's stats in week <em>t</em> and check that nobody's features at weeks ≤ <em>t</em> change.</p>
+    </div></details></div>
+  <div class="item" data-key="q20"><div class="item-head"><span class="tag">Q20</span><div class="prompt"><p>Why is the join to <code>team_week</code> a <code>LEFT JOIN</code>?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>A player whose team code isn't recognized has <code>team = NULL</code>, and <code>NULL = NULL</code> is never true. An inner join would silently drop those rows, and <code>player_features</code> would have fewer rows than <code>stg_player_week</code>.</p>
+      <p>The pipeline's <code>features_rowcount_mismatch</code> check caught exactly this while the feature was being written. With a LEFT JOIN the row stays and its share is NULL.</p>
+    </div></details></div>
+
+  <h3><code>sql/loaders/odds_from_snapshots.sql</code></h3>
+  <p>Vendors deliver odds as <em>snapshots</em>: one row per book, player, market, <strong>side</strong> and time. The loader turns them into one row per prop with an open and a close. Read it in this order: <code>snapshot_rows</code> → <code>paired</code> → <code>main_lines</code> → <code>odds_lines</code> → <code>loader_report</code>.</p>
+  <div class="item" data-key="q21"><div class="item-head"><span class="tag">Q21</span><div class="prompt"><p>Why does the loader read every column as text and convert it in SQL?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>By name, not position.</strong> The first version gave DuckDB a list of column types, which it applied by position. A vendor file with <code>team</code> before <code>player_name</code> loaded without error and swapped them. Reading the header and selecting columns by name fixes that and ignores extra columns.</p>
+      <p><strong>One bad cell, one bad row.</strong> With <code>TRY_CAST</code>, a price like <code>abc</code> becomes NULL and the row is dropped as <code>invalid_price</code>. A strict type would crash the whole file.</p>
+    </div></details></div>
+  <div class="item" data-key="q22"><div class="item-head"><span class="tag">Q22</span><div class="prompt"><p>Why group props on <code>build_key(player_name, team)</code> instead of the raw name and team?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Vendors change spellings between snapshots: "KC" then "Kansas City Chiefs", "D.J. Moore" then "DJ Moore". Grouping on raw text split one prop into two lines, each with open = close, and the pipeline graded the same bet twice.</p>
+      <p><code>build_key</code> is the pipeline's own key, so every spelling lands in one prop.</p>
+    </div></details></div>
+  <div class="item" data-key="q23"><div class="item-head"><span class="tag">Q23</span><div class="prompt"><p>What is the difference between a <code>duplicate</code> and a <code>conflicting_price</code>?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Both are two rows for the same side, line and moment.</p>
+      <ul><li><strong>duplicate:</strong> same price. It's a re-send: keep the first, drop the rest.</li><li><strong>conflicting_price:</strong> different prices. We can't know which is right, so drop them all. The other side is then left <code>unpaired</code>.</li></ul>
+      <p>Before this rule, either case killed the pair silently and moved the open or close to a different snapshot.</p>
+    </div></details></div>
+  <div class="item" data-key="q24"><div class="item-head"><span class="tag">Q24</span><div class="prompt"><p>How does the loader pick the "main" line when a book posts alternates?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Per snapshot it keeps the pair whose no-vig P(over) is nearest 0.5: <code>QUALIFY row_number() OVER (… ORDER BY round(abs(nv_over - 0.5), 9), line) = 1</code>. That's a heuristic: the main line is usually the one priced near even.</p>
+      <p><code>round(…, 9)</code> makes mirror prices (−130/+110 against +110/−130) tie exactly despite floating-point noise, and <code>line</code> then breaks the tie the same way every time.</p>
+    </div></details></div>
+  <div class="item" data-key="q25"><div class="item-head"><span class="tag">Q25</span><div class="prompt"><p>The report must add up to <code>input_rows</code>. Why insist on that?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Every input row lands in exactly one bucket: a drop reason, <code>unpaired</code>, <code>alternate_line</code> or <code>main_line</code>. If they don't sum to <code>input_rows</code>, some rows went missing <em>without a reason</em>, which is how silent bugs hide.</p>
+      <p><code>load()</code> raises and writes nothing in that case. It's the loader's version of the pipeline's "must return 0" checks.</p>
+    </div></details></div>
+  <div class="item" data-key="q26"><div class="item-head"><span class="tag">Q26</span><div class="prompt"><p>Why <code>SET TimeZone = 'UTC'</code>?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>A timestamp without an offset is interpreted in the session's time zone, which defaults to the machine's. On a New York laptop "2023-10-01 12:50:00" is 16:50Z; on a UTC server it's 12:50Z.</p>
+      <p>Against a 17:00Z kickoff, the same file gave different closes on different machines. Fixing the session time zone makes the result the same everywhere.</p>
+    </div></details></div>
+</section>
+
+<!-- ======================= 3 EXERCISES ======================= -->
+<section class="part" id="exercises">
+  <div class="part-head"><span class="part-num">03</span><h2>Exercises</h2></div>
+  <p class="lede">Write each query in its draft box, run it with <code>scripts/q.py</code>, then open the answer and compare.</p>
+
+  <h3>Level 1 · SELECT, WHERE, GROUP BY, HAVING</h3>
+
+  <div class="item" data-key="e1.1"><div class="item-head"><span class="tag">1.1</span><div class="prompt"><p>How many rows does <code>stg_player_week</code> have per season?</p></div></div>
+    <div class="draft"><label for="d-e1-1">Your query</label><textarea id="d-e1-1" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT season, count(*) AS n_rows
+FROM stg_player_week
+GROUP BY season
+ORDER BY season;</code></pre></div>
+      <p>About 5,200–5,300 per season: 5298, 5252, 5294 and 5227.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e1.2"><div class="item-head"><span class="tag">1.2</span><div class="prompt"><p>The 5 best single-game receiving performances of 2023: name, team, week and yards.</p></div></div>
+    <div class="draft"><label for="d-e1-2">Your query</label><textarea id="d-e1-2" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_display_name, team, week, receiving_yards
+FROM stg_player_week
+WHERE season = 2023
+ORDER BY receiving_yards DESC
+LIMIT 5;</code></pre></div>
+      <p>Amari Cooper had 265 in week 16. DJ Moore had 230 in week 5.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e1.3"><div class="item-head"><span class="tag">1.3</span><div class="prompt"><p>Top 5 teams by total rushing yards in 2024. This only counts our filtered QB/RB/WR/TE rows; what would that miss?</p></div></div>
+    <div class="draft"><label for="d-e1-3">Your query</label><textarea id="d-e1-3" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT team, sum(rushing_yards) AS rush_yds
+FROM stg_player_week
+WHERE season = 2024
+GROUP BY team
+ORDER BY rush_yds DESC
+LIMIT 5;</code></pre></div>
+      <p>BAL is first with about 3,189. It misses rushing by other positions, like fullbacks or a punter on a fake: a reminder that staging <em>filtered</em> the data.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e1.4"><div class="item-head"><span class="tag">1.4</span><div class="prompt"><p>Every player-season with at least 1,500 receiving yards.</p></div></div>
+    <div class="draft"><label for="d-e1-4">Your query</label><textarea id="d-e1-4" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_display_name, season, sum(receiving_yards) AS rec_yds
+FROM stg_player_week
+GROUP BY player_id, player_display_name, season
+HAVING sum(receiving_yards) &gt;= 1500
+ORDER BY rec_yds DESC;</code></pre></div>
+      <p><code>WHERE</code> filters rows <em>before</em> grouping; <code>HAVING</code> filters groups <em>after</em>. Group by <code>player_id</code> because names aren't unique. The top row is Cooper Kupp, 2021, 1,947.</p>
+    </div></details></div>
+
+  <h3>Level 2 · Grain checks, CTEs, joins</h3>
+
+  <div class="item" data-key="e2.1"><div class="item-head"><span class="tag">2.1</span><div class="prompt"><p>Prove that <code>stg_player_week</code> has one row per player-week. Write a query that should return <strong>zero rows</strong>.</p></div></div>
+    <div class="draft"><label for="d-e2-1">Your query</label><textarea id="d-e2-1" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_id, season, week, count(*) AS n
+FROM stg_player_week
+GROUP BY player_id, season, week
+HAVING count(*) &gt; 1;</code></pre></div>
+      <p>This is the most useful query pattern in data work. Run it on every table whose grain you claim.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e2.2"><div class="item-head"><span class="tag">2.2</span><div class="prompt"><p>Using <code>player_name_xwalk</code>, find players who played for more than one team in a season. Show the path, like <code>TEN -&gt; SEA</code>.</p></div></div>
+    <div class="draft"><label for="d-e2-2">Your query</label><textarea id="d-e2-2" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_display_name, season,
+       count(DISTINCT team) AS n_teams,
+       string_agg(team, ' -&gt; ' ORDER BY first_week) AS path
+FROM player_name_xwalk
+GROUP BY player_id, player_display_name, season
+HAVING count(DISTINCT team) &gt; 1
+ORDER BY season, player_display_name;</code></pre></div>
+      <p>Adrian Peterson in 2021 went TEN -&gt; SEA.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e2.3"><div class="item-head"><span class="tag">2.3</span><div class="prompt"><p>Compute each player's <strong>target share</strong>: their targets divided by their team's total targets that week. Build the team totals in a CTE, join them back, then <strong>prove the join didn't change the row count</strong>.</p></div></div>
+    <div class="draft"><label for="d-e2-3">Your query</label><textarea id="d-e2-3" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">WITH team_week AS (
+    SELECT season, week, team, sum(targets) AS team_targets
+    FROM stg_player_week
+    GROUP BY season, week, team          -- unique per (season, week, team)
+),
+share AS (
+    SELECT s.player_display_name, s.season, s.week, s.team, s.targets,
+           s.targets / nullif(t.team_targets, 0) AS target_share
+    FROM stg_player_week AS s
+    JOIN team_week AS t
+      ON t.season = s.season AND t.week = s.week AND t.team = s.team
+)
+SELECT (SELECT count(*) FROM share)           AS rows_after,
+       (SELECT count(*) FROM stg_player_week) AS rows_before;</code></pre></div>
+      <p>Both counts are 21,071. The join is safe because <code>team_week</code> is unique on the join columns. <code>nullif(x, 0)</code> turns a 0 into NULL, so you get NULL instead of a divide-by-zero.</p>
+      <p>Bonus: this is now a real feature. Compare your query with the <code>team_week</code> and <code>game_shares</code> CTEs in <code>02_features.sql</code>. What does the real version do differently, and why? (Hint: Q20.)</p>
+    </div></details></div>
+
+  <div class="item" data-key="e2.4"><div class="item-head"><span class="tag">2.4</span><div class="prompt"><p>How many fake odds lines matched? Group <code>market_lines</code> by <code>match_status</code>, then explain why <code>bet_results</code> has exactly that many rows.</p></div></div>
+    <div class="draft"><label for="d-e2-4">Your query</label><textarea id="d-e2-4" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT match_status, count(*)
+FROM market_lines
+GROUP BY match_status;</code></pre></div>
+      <p>On real stats: 10 matched and 2 no_player. <code>bet_results</code> is built with <code>WHERE match_status = 'matched'</code>, so it has 10 rows.</p>
+      <p>The fixture tests expect 9/1/1/1 because the fixture's made-up stats differ from reality; see <code>tests/fixtures/README.md</code>.</p>
+    </div></details></div>
+
+  <h3>Level 3 · Window functions</h3>
+
+  <div class="item" data-key="e3.1"><div class="item-head"><span class="tag">3.1</span><div class="prompt"><p>For Amon-Ra St. Brown in 2023, show each game's receiving yards, the previous game's yards, and the change. Use <code>lag()</code>.</p></div></div>
+    <div class="draft"><label for="d-e3-1">Your query</label><textarea id="d-e3-1" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_display_name, week, receiving_yards,
+       lag(receiving_yards) OVER (PARTITION BY player_id ORDER BY season, week) AS prev_game,
+       receiving_yards
+         - lag(receiving_yards) OVER (PARTITION BY player_id ORDER BY season, week) AS change
+FROM stg_player_week
+WHERE player_display_name = 'Amon-Ra St. Brown' AND season = 2023
+ORDER BY week;</code></pre></div>
+      <p>Week 1's <code>prev_game</code> is NULL in this view. <code>WHERE</code> runs before the window, so the 2022 rows are already gone. Drop the <code>season = 2023</code> filter and week 1 would see his last 2022 game. That's a big gotcha.</p>
+      <p>After week 4 the next row is week 6: he didn't play in week 5, and <code>lag</code> takes the previous <em>row</em>, not the previous week.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e3.2"><div class="item-head"><span class="tag">3.2</span><div class="prompt"><p>Write a <strong>leak-free</strong> 3-game rolling average of targets.</p></div></div>
+    <div class="draft"><label for="d-e3-2">Your query</label><textarea id="d-e3-2" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_display_name, season, week, targets,
+       avg(targets) OVER (
+           PARTITION BY player_id
+           ORDER BY season, week
+           ROWS BETWEEN 3 PRECEDING AND 1 PRECEDING
+       ) AS avg_targets_l3
+FROM stg_player_week
+WHERE player_display_name = 'Amon-Ra St. Brown' AND season = 2023
+ORDER BY week;</code></pre></div>
+      <p>Week 2 shows 9.0, which is week 1's 9 targets. It never includes the current game.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e3.3"><div class="item-head"><span class="tag">3.3</span><div class="prompt"><p>CeeDee Lamb's 2023 season-to-date receiving yards, two ways: one <em>including</em> the current game and one <em>excluding</em> it. Which could you use as a feature?</p></div></div>
+    <div class="draft"><label for="d-e3-3">Your query</label><textarea id="d-e3-3" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_display_name, week, receiving_yards,
+       sum(receiving_yards) OVER (PARTITION BY player_id, season ORDER BY week
+           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS ytd_incl,
+       sum(receiving_yards) OVER (PARTITION BY player_id, season ORDER BY week
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS ytd_before
+FROM stg_player_week
+WHERE player_display_name = 'CeeDee Lamb' AND season = 2023
+ORDER BY week;</code></pre></div>
+      <p>Only <code>ytd_before</code> is safe as a feature; <code>ytd_incl</code> includes the game you're predicting.</p>
+      <p>This one partitions by <code>player_id, season</code>, so it resets each season on purpose. <code>02</code> doesn't reset, and the comment there explains why.</p>
+      <p>If you leave out the frame clause and keep <code>ORDER BY</code>, the default frame is <code>RANGE UNBOUNDED PRECEDING AND CURRENT ROW</code>, which <em>includes</em> the current row. Defaults are leakage traps, so always write the frame out.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e3.4"><div class="item-head"><span class="tag">3.4</span><div class="prompt"><p>For each week of 2024, the WR with the most targets. Use <code>rank()</code> and <code>QUALIFY</code>.</p></div></div>
+    <div class="draft"><label for="d-e3-4">Your query</label><textarea id="d-e3-4" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT season, week, player_display_name, team, targets
+FROM stg_player_week
+WHERE season = 2024 AND position = 'WR'
+QUALIFY rank() OVER (PARTITION BY season, week ORDER BY targets DESC) = 1
+ORDER BY week;</code></pre></div>
+      <p><code>QUALIFY</code> filters on a window result, the way <code>HAVING</code> filters on an aggregate.</p>
+      <p>Ties both show up: in week 2, St. Brown and Nabers each had 18. With <code>row_number()</code> you'd get one of them arbitrarily.</p>
+    </div></details></div>
+  <div class="item" data-key="e3.5"><div class="item-head"><span class="tag">3.5</span><div class="prompt"><p>Which WRs had the highest last-6 target share going into week 10 of 2024? Only count players with at least 3 prior games.</p></div></div>
+    <div class="draft"><label for="d-e3-5">Your query</label><textarea id="d-e3-5" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT f.season, f.week, s.player_display_name, s.team,
+       round(f.avg_target_share_l6, 3) AS tgt_share_l6
+FROM player_features AS f
+JOIN stg_player_week AS s USING (player_id, season, week)
+WHERE f.season = 2024 AND f.week = 10
+  AND f.position = 'WR' AND f.n_prior_games &gt;= 3
+ORDER BY f.avg_target_share_l6 DESC
+LIMIT 5;</code></pre></div>
+      <p>Malik Nabers is first at about 0.416, then Justin Jefferson at 0.348.</p>
+      <p>The join takes the name from <code>stg_player_week</code>. Both tables have one row per player-week, so the row count doesn't change. "Going into week 10" is exactly what the feature means: the window ends before week 10's game.</p>
+    </div></details></div>
+
+  <h3>Level 4 · Evaluate the model</h3>
+
+  <div class="item" data-key="e4.1"><div class="item-head"><span class="tag">4.1</span><div class="prompt"><p>For each market, compute the mean absolute error (MAE) and the bias (mean residual) of the projections.</p></div></div>
+    <div class="draft"><label for="d-e4-1">Your query</label><textarea id="d-e4-1" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT market,
+       count(residual)               AS n,
+       round(avg(abs(residual)), 2)  AS mae,
+       round(avg(residual), 2)       AS bias
+FROM player_projections
+GROUP BY market
+ORDER BY market;</code></pre></div>
+      <p>For rec_yds the MAE is about 19.2 yards and the bias about −0.4. <code>count(residual)</code> skips NULLs, so <code>n</code> only counts rows that had a projection.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e4.2"><div class="item-head"><span class="tag">4.2</span><div class="prompt"><p>For <code>rec_yds</code>, is the projection more accurate with 6 prior games than with 3–5? Compare MAE, then explain the surprise.</p></div></div>
+    <div class="draft"><label for="d-e4-2">Your query</label><textarea id="d-e4-2" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT CASE WHEN n_prior_games &lt; 6 THEN '3-5' ELSE '6' END AS history,
+       round(avg(abs(residual)), 2) AS mae,
+       count(*) AS n
+FROM player_projections
+WHERE market = 'rec_yds' AND residual IS NOT NULL
+GROUP BY 1
+ORDER BY 1;</code></pre></div>
+      <p>The 3–5 group has the <em>lower</em> error: about 17.0 against 19.5. More history didn't help.</p>
+      <p>That's <strong>selection</strong>, not a better model. Players with short histories are mostly backups who catch few passes, and small numbers make small errors. To compare fairly, scale the error by volume, for example MAE divided by average yards. Always ask "who is in each group?"</p>
+    </div></details></div>
+
+  <div class="item" data-key="e4.3"><div class="item-head"><span class="tag">4.3</span><div class="prompt"><p>Do Q12 in SQL: implied probabilities, vig and no-vig over for −130 / +110.</p></div></div>
+    <div class="draft"><label for="d-e4-3">Your query</label><textarea id="d-e4-3" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">WITH p AS (SELECT 130.0/230 AS imp_over, 100.0/210 AS imp_under)
+SELECT imp_over, imp_under,
+       imp_over + imp_under - 1             AS vig,
+       imp_over / (imp_over + imp_under)    AS nv_over
+FROM p;</code></pre></div>
+      <p>The no-vig over is 0.5427. Write <code>130.0</code>, not <code>130</code>: in some SQL engines integer ÷ integer truncates to 0. DuckDB returns a decimal either way, but the habit protects you elsewhere.</p>
+    </div></details></div>
+
+  <div class="item" data-key="e4.4"><div class="item-head"><span class="tag">4.4</span><div class="prompt"><p><strong>Stretch.</strong> Add a <code>roi_by_side</code> breakdown: group <code>bet_results</code> by <code>market, side</code>, with bet count, win rate excluding pushes, and total profit.</p></div></div>
+    <div class="draft"><label for="d-e4-4">Your query</label><textarea id="d-e4-4" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show hint</span><span class="shut">Hide hint</span></summary><div class="ans">
+      <p>There's no answer key for this one. Check your result by hand against <code>SELECT * FROM bet_results</code>; there are only 10 rows. For the win rate, <code>avg(side_won::DOUBLE)</code> skips pushes because <code>side_won</code> is NULL on a push.</p>
+    </div></details></div>
+
+  <h3>Level 5 · The odds loader</h3>
+  <p class="lede">These run anywhere; they build their own tiny data with <code>VALUES</code>.</p>
+  <div class="item" data-key="e5.1"><div class="item-head"><span class="tag">5.1</span><div class="prompt"><p>Here are one book's snapshots for one prop. Pair overs with unders, then report the open and close line and prices. Notice the lone 71.5 over.</p><div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">WITH snaps(book, side, line, price, snapshot_time) AS (VALUES
+  ('fb', 'over',  70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'under', 70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'over',  72.5, -115, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'under', 72.5, -105, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'over',  71.5, -110, TIMESTAMPTZ '2023-09-29 12:00:00+00')
+)
+SELECT ...</code></pre></div></div></div>
+    <div class="draft"><label for="d-e5-1">Your query</label><textarea id="d-e5-1" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">WITH snaps(book, side, line, price, snapshot_time) AS (VALUES
+  ('fb', 'over',  70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'under', 70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'over',  72.5, -115, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'under', 72.5, -105, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'over',  71.5, -110, TIMESTAMPTZ '2023-09-29 12:00:00+00')
+),
+paired AS (
+  SELECT book, snapshot_time, line,
+         any_value(price) FILTER (WHERE side = 'over')  AS over_price,
+         any_value(price) FILTER (WHERE side = 'under') AS under_price
+  FROM snaps
+  GROUP BY book, snapshot_time, line
+  HAVING count(*) FILTER (WHERE side = 'over')  = 1
+     AND count(*) FILTER (WHERE side = 'under') = 1
+)
+SELECT book,
+       arg_min(line, snapshot_time)        AS open_line,
+       arg_min(over_price, snapshot_time)  AS open_over,
+       arg_max(line, snapshot_time)        AS close_line,
+       arg_max(over_price, snapshot_time)  AS close_over,
+       arg_max(under_price, snapshot_time) AS close_under
+FROM paired
+GROUP BY book;</code></pre></div>
+      <p>Open 70.5 at −110; close 72.5 at −115/−105. The lone 71.5 over never forms a pair, so <code>HAVING</code> drops it.</p>
+      <p><code>arg_min(x, t)</code> means "the x on the row with the smallest t". The loader uses <code>row_number()</code> twice instead (<code>n_from_open</code>, <code>n_from_close</code>): more lines, but it shows the idea step by step. Both give the same answer.</p>
+    </div></details></div>
+  <div class="item" data-key="e5.2"><div class="item-head"><span class="tag">5.2</span><div class="prompt"><p>Add a row <code>('fb', 'over', 72.5, -115, …16:50…)</code>, an exact copy of the closing over. What happens to the close in your 5.1 query, and why? How does the loader avoid it?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>The 16:50 group now has 2 overs, so <code>HAVING … = 1</code> rejects it and the close silently falls back to 70.5. One re-sent row changed the result with no warning.</p>
+      <p>The loader removes exact copies first (<code>duplicate</code>), so the pair survives. If the copies had <em>different</em> prices it drops them as <code>conflicting_price</code> and reports it (Q23).</p>
+    </div></details></div>
+  <div class="item" data-key="e5.3"><div class="item-head"><span class="tag">5.3</span><div class="prompt"><p>Write the main-line rule on its own: keep the pair whose no-vig P(over) is nearest 0.5. Alternates: 4.5 at −180/+150, 5.5 at −110/−110, 6.5 at +160/−195.</p></div></div>
+    <div class="draft"><label for="d-e5-3">Your query</label><textarea id="d-e5-3" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">WITH pairs(line, over_price, under_price) AS (VALUES
+  (4.5, -180, 150), (5.5, -110, -110), (6.5, 160, -195)
+),
+probs AS (
+  SELECT *,
+         CASE WHEN over_price &lt; 0 THEN -over_price / (-over_price + 100.0)
+              ELSE 100.0 / (over_price + 100.0) END  AS imp_over,
+         CASE WHEN under_price &lt; 0 THEN -under_price / (-under_price + 100.0)
+              ELSE 100.0 / (under_price + 100.0) END AS imp_under
+  FROM pairs
+)
+SELECT line, round(imp_over / (imp_over + imp_under), 3) AS nv_over
+FROM probs
+QUALIFY row_number() OVER (
+    ORDER BY round(abs(imp_over / (imp_over + imp_under) - 0.5), 9), line
+) = 1;</code></pre></div>
+      <p>5.5 wins with nv_over 0.5. The 4.5 line is about 0.62 and the 6.5 line about 0.37.</p>
+    </div></details></div>
+</section>
+
+<!-- ======================= 4 SPOT THE BUG ======================= -->
+<section class="part" id="spot-the-bug">
+  <div class="part-head"><span class="part-num">04</span><h2>Spot the bug</h2></div>
+  <p class="lede">Each snippet is a one-line change to the real SQL. Say what goes wrong, which kind of bug it is (leakage, fan-out, dropped rows or wrong logic), and which test catches it. Every change was applied and the suite run to confirm the answers.</p>
+
+  <div class="item" data-key="bA"><div class="item-head"><span class="tag">A</span><div class="prompt"><p><code>sql/02_features.sql</code>, window <code>last6</code>:</p></div></div>
+<div class="code"><pre><code class="language-sql">ROWS BETWEEN 5 PRECEDING AND CURRENT ROW</code></pre></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Leakage.</strong> The average now includes the game being predicted, so the projection "knows" the answer. 14 tests fail, including <code>test_rolling_avgs_match_manual_strictly_earlier_games</code> and the mutation tests in <code>test_adversarial.py</code>.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bB"><div class="item-head"><span class="tag">B</span><div class="prompt"><p><code>sql/02_features.sql</code>, window <code>prior_weeks</code>:</p></div></div>
+<div class="code"><pre><code class="language-sql">ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING</code></pre></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Leakage, and subtle</strong> (see Q10). Other players' games from the same week seep into <code>model_sd</code>. 10 tests fail, including <code>test_mutating_every_stat_of_every_player_in_week_t_changes_nothing_at_or_before_t</code>.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bC"><div class="item-head"><span class="tag">C</span><div class="prompt"><p><code>sql/03_market.sql</code>:</p></div></div>
+<div class="code"><pre><code class="language-sql">    JOIN week_keys AS wk          -- was LEFT JOIN</code></pre></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Dropped rows.</strong> An inner join throws away every line with no game that week, so <code>market_lines</code> no longer has one row per odds line. The <code>market_fanout</code> check (which compares counts) stops the pipeline, so most tests error.</p>
+      <p>Lesson: a row-count check catches drops as well as fan-out.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bD"><div class="item-head"><span class="tag">D</span><div class="prompt"><p><code>sql/01_staging.sql</code>: delete the line <code>AND position IN ('QB', 'RB', 'WR', 'TE')</code>.</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic / grain.</strong> Kickers and other positions leak into staging, and row counts no longer match. 6 tests fail, including <code>test_stg_excludes_post_and_non_skill_positions</code> and the count tests.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bF"><div class="item-head"><span class="tag">F</span><div class="prompt"><p><code>sql/03_market.sql</code>: delete <code>AND o.join_key NOT LIKE '%|?'</code> (both lines).</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic.</strong> Two unknown teams now match each other. Only one test catches it: <code>test_unknown_team_on_both_sides_is_never_matched</code>, written by the testing agent because the original code had this bug. Edge cases need their own tests.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bG"><div class="item-head"><span class="tag">G</span><div class="prompt"><p><code>sql/03_market.sql</code>: delete <code>AND wk.week = o.week</code> from the <code>week_keys</code> join.</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Fan-out.</strong> Each odds line now matches <em>every</em> week the player played that season, about 17 copies. <code>market_fanout</code> and the <code>odds_id</code> duplicate checks fail.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bH"><div class="item-head"><span class="tag">H</span><div class="prompt"><p><code>sql/01_staging.sql</code>:</p></div></div>
+<div class="code"><pre><code class="language-sql">CAST(receiving_yards AS DOUBLE) AS receiving_yards   -- coalesce removed</code></pre></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic, and quiet.</strong> The real data has no NULLs today, so nothing visibly breaks. But a NULL would make <code>avg()</code> skip that game, so a player would look like they averaged their <em>other</em> games' yards when they really had 0.</p>
+      <p>Only <code>test_stg_nulls_become_zero</code> catches it, using a NaN planted in the fixture.</p>
+    </div></details></div>
+
+  <div class="item" data-key="bI"><div class="item-head"><span class="tag">I</span><div class="prompt"><p><code>sql/02_features.sql</code>, <code>game_shares</code> CTE:</p><div class="code"><pre><code class="language-sql">    JOIN team_week AS t          -- was LEFT JOIN</code></pre></div></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Dropped rows.</strong> Any player with an unknown (NULL) team vanishes from <code>player_features</code>. The fixture has no unknown teams, so only the 3 tests that plant one catch it, including <code>test_unknown_team_keeps_row_with_null_share</code>. On a run with one, the <code>features_rowcount_mismatch</code> check stops the pipeline.</p>
+    </div></details></div>
+  <div class="item" data-key="bJ"><div class="item-head"><span class="tag">J</span><div class="prompt"><p><code>sql/loaders/odds_from_snapshots.sql</code>, <code>main_lines</code>:</p><div class="code"><pre><code class="language-sql">    ORDER BY line                -- was ORDER BY round(abs(nv_over - 0.5), 9), line</code></pre></div></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic.</strong> The lowest alternate becomes the "main" line, so Kelce's receptions prop opens at 4.5 instead of 5.5. 2 tests fail, including <code>test_alternate_lines_keep_the_main_line</code>.</p>
+    </div></details></div>
+  <div class="item" data-key="bK"><div class="item-head"><span class="tag">K</span><div class="prompt"><p><code>sql/loaders/odds_from_snapshots.sql</code>, <code>neighbour_checks</code>: delete the <code>'duplicate'</code> line.</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic, and quiet.</strong> A re-sent row now makes 2 overs at that moment, <code>paired</code> rejects the snapshot, and the open moves to a later snapshot. Only <code>test_exact_duplicate_rows_do_not_change_the_line</code> catches it.</p>
+      <p>The report still adds up, because the rows are counted as <code>unpaired</code>. Accounting alone can't see this bug.</p>
+    </div></details></div>
+  <div class="item" data-key="bL"><div class="item-head"><span class="tag">L</span><div class="prompt"><p><code>sql/loaders/odds_from_snapshots.sql</code>, <code>ordered</code>:</p><div class="code"><pre><code class="language-sql">row_number() OVER (prop_history ORDER BY snapshot_time DESC) AS n_from_open   -- was ASC</code></pre></div></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic.</strong> Open and close become the same (last) snapshot, so every line move disappears and CLV is always 0. 10 tests fail.</p>
+    </div></details></div>
+  <div class="item" data-key="bM"><div class="item-head"><span class="tag">M</span><div class="prompt"><p><code>sql/loaders/odds_from_snapshots.sql</code>, <code>named</code>:</p><div class="code"><pre><code class="language-sql">        player_name || '|' || team AS player_key,   -- was build_key(player_name, team)</code></pre></div></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Fan-out downstream.</strong> "KC" and "Kansas City Chiefs" become two props, so one bet is graded twice by the pipeline (Q22). 3 tests fail, including <code>test_team_spelling_change_does_not_double_count_bets</code>.</p>
+    </div></details></div>
+  <div class="item" data-key="bE"><div class="item-head"><span class="tag">E</span><div class="prompt"><p><strong>Discussion.</strong> <code>sql/04_eval.sql</code>, <code>graded</code> CTE:</p></div></div>
+<div class="code"><pre><code class="language-sql">            ELSE 'push'          -- was: WHEN actual = open_line THEN 'push'</code></pre></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>No test fails.</strong> <code>bet_results</code> only sees <code>matched</code> rows, and <code>matched</code> already guarantees a non-NULL <code>open_line</code> and <code>actual</code>. So the <code>ELSE</code> branch can't be reached today; the strict version is defence in depth.</p>
+      <p>Still write it strictly. If <code>03</code> ever changes, the strict version leaves a NULL <code>result</code>, and the <code>bet_results_ungraded</code> check fails loudly instead of the bad row silently counting as a push.</p>
+      <p>Exercise: write a test that <em>would</em> catch E. Hint: you can't through the pipeline. You'd have to test the <code>graded</code> logic on a hand-made row.</p>
+    </div></details></div>
+</section>
+
+<!-- ======================= 5 DRILLS ======================= -->
+<section class="part" id="drills">
+  <div class="part-head"><span class="part-num">05</span><h2>Rewrite drills</h2></div>
+  <p>The tests are your grader. For each drill:</p>
+  <ol class="steps">
+    <li>Save the original: <code>cp sql/01_staging.sql /tmp/01_original.sql</code></li>
+    <li>Clear the file: <code>: &gt; sql/01_staging.sql</code></li>
+    <li>Write it from scratch, using only <code>PLAN.md</code> and this guide.</li>
+    <li>Run that file's tests (table below) until they're green.</li>
+    <li>Compare with <code>git diff sql/01_staging.sql</code>. Differences are fine if the tests pass; ask whether yours is clearer.</li>
+    <li>Restore if you like: <code>git checkout sql/01_staging.sql</code></li>
+  </ol>
+  <div class="tbl"><table>
+    <thead><tr><th class="chk">Done</th><th>Rewrite</th><th>Spec</th><th>Grader</th></tr></thead>
+    <tbody>
+      <tr data-key="drill1"><td class="chk"><input type="checkbox" aria-label="Drill 1 done" id="c-drill1"></td><td class="do"><code>sql/01_staging.sql</code></td><td>PLAN.md §2.3</td><td><code>pytest tests/test_staging.py -q</code></td></tr>
+      <tr data-key="drill2"><td class="chk"><input type="checkbox" aria-label="Drill 2 done" id="c-drill2"></td><td class="do"><code>sql/02_features.sql</code></td><td>PLAN.md §2.4</td><td><code>pytest tests/test_features_leakage.py -q</code></td></tr>
+      <tr data-key="drill3"><td class="chk"><input type="checkbox" aria-label="Drill 3 done" id="c-drill3"></td><td class="do"><code>sql/03_market.sql</code></td><td>PLAN.md §2.5</td><td><code>pytest tests/test_market_eval.py -q</code></td></tr>
+      <tr data-key="drill4"><td class="chk"><input type="checkbox" aria-label="Drill 4 done" id="c-drill4"></td><td class="do"><code>sql/04_eval.sql</code></td><td>PLAN.md §2.6</td><td><code>pytest tests/test_market_eval.py -q</code></td></tr>
+      <tr data-key="drill5"><td class="chk"><input type="checkbox" aria-label="Drill 5 done" id="c-drill5"></td><td class="do"><code>sql/loaders/odds_from_snapshots.sql</code></td><td>PLAN.md §5.1</td><td><code>pytest tests/test_load_odds.py tests/test_adversarial_loader.py -q</code></td></tr>
+      <tr data-key="drill6"><td class="chk"><input type="checkbox" aria-label="Final drill done" id="c-drill6"></td><td class="do">All five, from blank</td><td>—</td><td><code>make test</code></td></tr>
+    </tbody>
+  </table></div>
+  <h3>Tips</h3>
+  <ul class="plain">
+    <li>Each file depends on the ones before it, so rewrite in order and keep the earlier ones working.</li>
+    <li>Table and column names must match exactly, because tests query them by name. <code>PLAN.md</code> lists them.</li>
+    <li>When a test fails, read its assertion first; it tells you the expected value. To poke at the fixture data, run <code>pytest tests/test_staging.py -q -x --pdb</code> and call <code>con.sql("...")</code> at the prompt.</li>
+    <li>Start ugly. Get the test green, <em>then</em> refactor into named CTEs with comments.</li>
+  </ul>
+  <h3>Mini-drills · 15 minutes each</h3>
+  <div class="item" data-key="m1"><div class="item-head"><span class="tag">M1</span><div class="prompt"><p>Write the <code>WINDOW last6</code> clause from memory, then explain each of its four parts out loud.</p></div></div>
+    <div class="draft"><label for="d-m1">Your attempt</label><textarea id="d-m1" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">WINDOW last6 AS (
+    PARTITION BY player_id
+    ORDER BY season, week
+    ROWS BETWEEN 6 PRECEDING AND 1 PRECEDING   -- ends BEFORE the current game
+)</code></pre></div>
+    </div></details></div>
+  <div class="item" data-key="m2"><div class="item-head"><span class="tag">M2</span><div class="prompt"><p>Write <code>american_to_prob</code> as a <code>CASE</code> expression from memory.</p></div></div>
+    <div class="draft"><label for="d-m2">Your attempt</label><textarea id="d-m2" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">CREATE OR REPLACE MACRO american_to_prob(price) AS
+    CASE
+        WHEN price &gt; -100 AND price &lt; 100 THEN NULL   -- not a valid American price
+        WHEN price &lt; 0 THEN -price / (-price + 100.0)
+        ELSE 100.0 / (price + 100.0)
+    END;</code></pre></div>
+    </div></details></div>
+  <div class="item" data-key="m3"><div class="item-head"><span class="tag">M3</span><div class="prompt"><p>Write a "must return zero rows" grain check for <code>player_projections</code> (grain: player_id, season, week, market).</p></div></div>
+    <div class="draft"><label for="d-m3">Your attempt</label><textarea id="d-m3" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">SELECT player_id, season, week, market, count(*) AS n
+FROM player_projections
+GROUP BY player_id, season, week, market
+HAVING count(*) &gt; 1;</code></pre></div>
+    </div></details></div>
+  <div class="item" data-key="m4"><div class="item-head"><span class="tag">M4</span><div class="prompt"><p>Write the <code>match_status</code> <code>CASE</code> from memory, in the right order.</p></div></div>
+    <div class="draft"><label for="d-m4">Your attempt</label><textarea id="d-m4" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">CASE
+    WHEN open_line IS NULL
+      OR imp_open_over IS NULL
+      OR imp_open_under IS NULL  THEN 'bad_odds'
+    WHEN NOT key_in_season       THEN 'no_player'
+    WHEN n_players IS NULL       THEN 'no_game'
+    WHEN n_players &gt; 1           THEN 'ambiguous_name'
+    WHEN projection IS NULL
+      OR model_sd IS NULL
+      OR model_sd = 0            THEN 'insufficient_history'
+    ELSE 'matched'
+END AS match_status</code></pre></div>
+    </div></details></div>
+  <div class="item" data-key="m5"><div class="item-head"><span class="tag">M5</span><div class="prompt"><p>Write <code>calibration_buckets</code> from memory. Why <code>least(…, 0.9)</code>?</p></div></div>
+    <div class="draft"><label for="d-m5">Your attempt</label><textarea id="d-m5" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">CREATE OR REPLACE TABLE calibration_buckets AS
+WITH bucketed AS (
+    SELECT least(floor(p_over_model * 10) / 10, 0.9)       AS bucket_lo,
+           p_over_model,
+           nv_open_over,
+           CASE WHEN result = 'over' THEN 1.0 ELSE 0.0 END AS went_over
+    FROM bet_results
+    WHERE result &lt;&gt; 'push'
+),
+per_bucket AS (
+    SELECT bucket_lo,
+           count(*)          AS n_bets,
+           avg(p_over_model) AS avg_model_prob,
+           avg(went_over)    AS actual_over_rate,
+           avg(nv_open_over) AS avg_market_prob
+    FROM bucketed
+    GROUP BY bucket_lo
+)
+SELECT bucket_lo,
+       round(bucket_lo + 0.1, 1)         AS bucket_hi,
+       n_bets, avg_model_prob, actual_over_rate, avg_market_prob,
+       actual_over_rate - avg_model_prob AS gap
+FROM per_bucket
+ORDER BY bucket_lo;</code></pre></div>
+      <p><code>floor(1.0 * 10) / 10</code> is 1.0, which would start an 11th bucket holding only p = 1.0. <code>least(…, 0.9)</code> folds it into the top bucket.</p>
+    </div></details></div>
+  <div class="item" data-key="m6"><div class="item-head"><span class="tag">M6</span><div class="prompt"><p>Write the <code>paired</code> table from memory: one row per snapshot and line, with both sides present.</p></div></div>
+    <div class="draft"><label for="d-m6">Your attempt</label><textarea id="d-m6" spellcheck="false"></textarea></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+<div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">CREATE OR REPLACE TABLE paired AS
+SELECT book, season, week, player_key, market_std AS market, snapshot_time, line,
+       any_value(price) FILTER (WHERE side_std = 'over')  AS over_price,
+       any_value(price) FILTER (WHERE side_std = 'under') AS under_price
+FROM snapshot_rows
+WHERE drop_reason IS NULL
+GROUP BY book, season, week, player_key, market_std, snapshot_time, line
+HAVING count(*) FILTER (WHERE side_std = 'over')  = 1
+   AND count(*) FILTER (WHERE side_std = 'under') = 1;</code></pre></div>
+    </div></details></div>
+</section>
+
+<!-- ======================= 6 GLOSSARY ======================= -->
+<section class="part" id="glossary">
+  <div class="part-head"><span class="part-num">06</span><h2>Glossary</h2></div>
+  <dl class="dl">
+    <dt>Grain</dt><dd>What one row of a table represents. Write it in a comment above every table.</dd>
+    <dt>CTE</dt><dd><code>WITH name AS (SELECT …)</code>: a named step inside a query. One step per idea.</dd>
+    <dt>Fan-out</dt><dd>A join that turns 1 row into several because the right side isn't unique on the join keys.</dd>
+    <dt>Window function</dt><dd><code>f(…) OVER (PARTITION BY … ORDER BY … frame)</code>: computes across related rows without collapsing them the way <code>GROUP BY</code> does.</dd>
+    <dt>ROWS vs RANGE</dt><dd><code>ROWS</code> counts physical rows. <code>RANGE</code> uses the <code>ORDER BY</code> values, so rows tied on that value are all in or all out.</dd>
+    <dt>Leakage</dt><dd>A feature that uses information you wouldn't have had when betting. The fastest way to fool yourself.</dd>
+    <dt>NULL logic</dt><dd><code>NULL = NULL</code> is NULL, not TRUE. <code>avg</code>, <code>count(col)</code> and <code>stddev</code> skip NULLs; <code>count(*)</code> doesn't.</dd>
+    <dt>Implied probability</dt><dd>What a price implies, vig included.</dd>
+    <dt>No-vig probability</dt><dd>Implied probabilities rescaled to sum to 1. Also called the fair probability.</dd>
+    <dt>CLV</dt><dd>Closing line value: did the market move your way after you bet? The most trusted sign of real edge.</dd>
+    <dt>Calibration</dt><dd>Do 60% predictions come true about 60% of the time?</dd>
+    <dt>Push</dt><dd>An exact tie on a whole-number line. The stake comes back.</dd>
+    <dt>Snapshot</dt><dd>One price for one side of one line at one moment, as a vendor records it.</dd>
+    <dt>Open / close</dt><dd>The first and last pre-kickoff snapshot of a prop.</dd>
+    <dt>Main / alternate line</dt><dd>A book's headline line (priced near even) versus extra lines at other numbers.</dd>
+    <dt>Share</dt><dd>A player's fraction of the team's targets or carries in a game.</dd>
+  </dl>
+</section>
+
+<!-- ======================= 7 PLAN ======================= -->
+<section class="part" id="plan">
+  <div class="part-head"><span class="part-num">07</span><h2>Study plan</h2></div>
+  <div class="tbl"><table>
+    <thead><tr><th class="chk">Done</th><th>Day</th><th>Do</th></tr></thead>
+    <tbody>
+      <tr data-key="day1"><td class="chk"><input type="checkbox" aria-label="Day 1 done" id="c-day1"></td><td class="day">1</td><td class="do">Setup and big picture. Read <code>01_staging.sql</code>; Q1–Q6.</td></tr>
+      <tr data-key="day2"><td class="chk"><input type="checkbox" aria-label="Day 2 done" id="c-day2"></td><td class="day">2</td><td class="do">Exercises 1.1–1.4 and 2.1.</td></tr>
+      <tr data-key="day3"><td class="chk"><input type="checkbox" aria-label="Day 3 done" id="c-day3"></td><td class="day">3</td><td class="do">Exercises 2.2–2.4. Write a grain check for every table.</td></tr>
+      <tr data-key="day4"><td class="chk"><input type="checkbox" aria-label="Day 4 done" id="c-day4"></td><td class="day">4</td><td class="do">Read <code>02_features.sql</code>; Q7–Q10.</td></tr>
+      <tr data-key="day5"><td class="chk"><input type="checkbox" aria-label="Day 5 done" id="c-day5"></td><td class="day">5</td><td class="do">Exercises 3.1–3.4. Redo 3.3 until the default-frame trap makes sense.</td></tr>
+      <tr data-key="day6"><td class="chk"><input type="checkbox" aria-label="Day 6 done" id="c-day6"></td><td class="day">6</td><td class="do">Spot the bug A, B, D, H.</td></tr>
+      <tr data-key="day7"><td class="chk"><input type="checkbox" aria-label="Day 7 done" id="c-day7"></td><td class="day">7</td><td class="do"><strong>Drill 1:</strong> rewrite <code>01_staging.sql</code>.</td></tr>
+      <tr data-key="day8"><td class="chk"><input type="checkbox" aria-label="Day 8 done" id="c-day8"></td><td class="day">8</td><td class="do"><strong>Drill 2:</strong> rewrite <code>02_features.sql</code>.</td></tr>
+      <tr data-key="day9"><td class="chk"><input type="checkbox" aria-label="Day 9 done" id="c-day9"></td><td class="day">9</td><td class="do">Read <code>03_market.sql</code>; Q11–Q15; exercise 4.3.</td></tr>
+      <tr data-key="day10"><td class="chk"><input type="checkbox" aria-label="Day 10 done" id="c-day10"></td><td class="day">10</td><td class="do">Spot the bug C, F, G. <strong>Drill 3:</strong> rewrite <code>03_market.sql</code>.</td></tr>
+      <tr data-key="day11"><td class="chk"><input type="checkbox" aria-label="Day 11 done" id="c-day11"></td><td class="day">11</td><td class="do">Read <code>04_eval.sql</code>; Q16–Q18; exercises 4.1 and 4.2.</td></tr>
+      <tr data-key="day12"><td class="chk"><input type="checkbox" aria-label="Day 12 done" id="c-day12"></td><td class="day">12</td><td class="do"><strong>Drill 4:</strong> rewrite <code>04_eval.sql</code>. Spot the bug E.</td></tr>
+      <tr data-key="day13"><td class="chk"><input type="checkbox" aria-label="Day 13 done" id="c-day13"></td><td class="day">13</td><td class="do">Exercise 4.4. Q19–Q20, exercise 3.5, spot the bug I.</td></tr>
+      <tr data-key="day14"><td class="chk"><input type="checkbox" aria-label="Day 14 done" id="c-day14"></td><td class="day">14</td><td class="do">Read the loader; Q21–Q26; exercises 5.1–5.3.</td></tr>
+      <tr data-key="day15"><td class="chk"><input type="checkbox" aria-label="Day 15 done" id="c-day15"></td><td class="day">15</td><td class="do">Spot the bug J, K, L, M. <strong>Drill 5:</strong> rewrite the loader SQL.</td></tr>
+      <tr data-key="day16"><td class="chk"><input type="checkbox" aria-label="Day 16 done" id="c-day16"></td><td class="day">16</td><td class="do">Final drill: all five SQL files from blank, <code>make test</code> green.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Next real-world step: get real historical odds snapshots, run <code>make odds SNAPSHOTS=…</code> and <code>make pipeline ODDS=data/odds/odds.csv</code>. Then the CLV and calibration tables start meaning something.</p>
+</section>
+
+<footer>Built from <code>docs/PRACTICE.md</code> in the NFL-Prop-project repository. Progress and drafts are stored in this browser only.</footer>
+</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script>
+(function () {
+  var PREFIX = "prop-practice:";
+  function get(k) { try { return localStorage.getItem(PREFIX + k); } catch (e) { return null; } }
+  function set(k, v) { try { if (v === null) localStorage.removeItem(PREFIX + k); else localStorage.setItem(PREFIX + k, v); } catch (e) {} }
+
+  // Syntax highlighting (optional: page reads fine without it)
+  try { if (window.hljs) document.querySelectorAll("pre code").forEach(function (el) { window.hljs.highlightElement(el); }); } catch (e) {}
+
+  // "Got it" checkbox on every card
+  var items = Array.prototype.slice.call(document.querySelectorAll(".item[data-key]"));
+  items.forEach(function (item) {
+    var key = item.getAttribute("data-key");
+    var head = item.querySelector(".item-head");
+    var label = document.createElement("label");
+    label.className = "got";
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "c-" + key.replace(/\./g, "-");
+    label.appendChild(box);
+    label.appendChild(document.createTextNode("Got it"));
+    head.appendChild(label);
+    box.checked = get("done:" + key) === "1";
+    item.classList.toggle("done", box.checked);
+    box.addEventListener("change", function () {
+      set("done:" + key, box.checked ? "1" : null);
+      item.classList.toggle("done", box.checked);
+      update();
+    });
+  });
+
+  // Table rows (drills, plan days)
+  var rows = Array.prototype.slice.call(document.querySelectorAll("tr[data-key]"));
+  rows.forEach(function (row) {
+    var key = row.getAttribute("data-key");
+    var box = row.querySelector("input[type=checkbox]");
+    box.checked = get("done:" + key) === "1";
+    row.classList.toggle("done", box.checked);
+    box.addEventListener("change", function () {
+      set("done:" + key, box.checked ? "1" : null);
+      row.classList.toggle("done", box.checked);
+      update();
+    });
+  });
+
+  // Draft boxes
+  document.querySelectorAll(".draft textarea").forEach(function (ta) {
+    var saved = get("draft:" + ta.id);
+    if (saved) ta.value = saved;
+    var t;
+    ta.addEventListener("input", function () {
+      clearTimeout(t);
+      t = setTimeout(function () { set("draft:" + ta.id, ta.value || null); }, 300);
+    });
+  });
+
+  // Progress field
+  var fill = document.getElementById("field-fill");
+  var field = document.getElementById("field");
+  var statDone = document.getElementById("stat-done");
+  var statTotal = document.getElementById("stat-total");
+  function update() {
+    var boxes = document.querySelectorAll(".item .got input, tr[data-key] input[type=checkbox]");
+    var done = 0;
+    boxes.forEach(function (b) { if (b.checked) done++; });
+    var pct = boxes.length ? Math.round(done / boxes.length * 100) : 0;
+    fill.style.width = pct + "%";
+    field.setAttribute("aria-valuenow", String(pct));
+    statDone.textContent = done;
+    statTotal.textContent = boxes.length;
+  }
+  update();
+
+  // Toolbar
+  document.getElementById("btn-expand").addEventListener("click", function () {
+    document.querySelectorAll("details.answer").forEach(function (d) { d.open = true; });
+  });
+  document.getElementById("btn-collapse").addEventListener("click", function () {
+    document.querySelectorAll("details.answer").forEach(function (d) { d.open = false; });
+  });
+  var resetBtn = document.getElementById("btn-reset");
+  var armed = false, armTimer;
+  resetBtn.addEventListener("click", function () {
+    if (!armed) {
+      armed = true;
+      resetBtn.textContent = "Click again to clear";
+      resetBtn.classList.add("primary");
+      armTimer = setTimeout(function () { armed = false; resetBtn.textContent = "Reset progress"; resetBtn.classList.remove("primary"); }, 3000);
+      return;
+    }
+    clearTimeout(armTimer);
+    armed = false;
+    resetBtn.textContent = "Reset progress";
+    resetBtn.classList.remove("primary");
+    document.querySelectorAll(".item .got input, tr[data-key] input[type=checkbox]").forEach(function (b) {
+      if (b.checked) { b.checked = false; b.dispatchEvent(new Event("change")); }
+    });
+  });
+
+  // Copy buttons
+  document.querySelectorAll(".copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var code = btn.parentElement.querySelector("code");
+      var text = code ? code.textContent : "";
+      function done(msg) { btn.textContent = msg; setTimeout(function () { btn.textContent = "Copy"; }, 1400); }
+      function fallback() {
+        var r = document.createRange(); r.selectNodeContents(code);
+        var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        done("Selected");
+      }
+      try {
+        navigator.clipboard.writeText(text).then(function () { done("Copied"); }, fallback);
+      } catch (e) { fallback(); }
+    });
+  });
+
+  // Highlight the current section in the nav
+  var links = Array.prototype.slice.call(document.querySelectorAll(".toc a"));
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          links.forEach(function (a) { a.classList.toggle("on", a.getAttribute("href") === "#" + en.target.id); });
+        }
+      });
+    }, { rootMargin: "-30% 0px -60% 0px" });
+    document.querySelectorAll("section.part").forEach(function (s) { io.observe(s); });
+  }
+})();
+</script>
+
+</body>
+</html>

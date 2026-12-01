@@ -54,8 +54,11 @@ def test_report_accounts_for_every_input_row(loaded):
         "unknown_market": 1,
         "unknown_side": 1,
         "unpaired": 2,
+        "alternate_line": 4,   # Kelce's 4.5 and 6.5 alternates (2 pairs)
+        "main_line": 16,       # 8 pairs used as main lines
         "output_lines": 5,
     }
+    assert load_odds.report_problem(list(report.items())) is None
 
 
 def test_output_has_pipeline_columns_in_order(loaded):
@@ -163,3 +166,34 @@ def test_cli_writes_the_file(tmp_path, capsys):
     assert out.exists()
     printed = capsys.readouterr().out
     assert "output_lines" in printed and "after_kickoff" in printed
+
+
+def test_unreadable_price_drops_one_row_not_the_file(tmp_path):
+    header = ["book", "season", "week", "player_name", "team", "market", "side",
+              "line", "price", "snapshot_time"]
+    snap = write_rows(tmp_path / "snap.csv", header, [
+        ["b", 2023, 1, "DJ Moore", "CHI", "rec_yds", "over", 60.5, "abc", "2023-09-08T12:00:00Z"],
+        ["b", 2023, 1, "DJ Moore", "CHI", "rec_yds", "under", 60.5, "-110", "2023-09-08T12:00:00Z"],
+        ["b", 2023, 1, "DJ Moore", "CHI", "rec_yds", "over", 61.5, "-110", "2023-09-09T12:00:00Z"],
+        ["b", 2023, 1, "DJ Moore", "CHI", "rec_yds", "under", 61.5, "-110", "2023-09-09T12:00:00Z"],
+    ])
+    out = tmp_path / "odds.csv"
+    report = dict(load_odds.load(snap, out, source="test"))
+    assert report["invalid_price"] == 1
+    assert report["unpaired"] == 1          # the -110 under left without its over
+    [row] = read_rows(out)
+    assert float(row["open_line"]) == 61.5
+
+
+def test_cli_reports_bad_input_without_a_traceback(tmp_path):
+    snap = write_rows(tmp_path / "snap.csv", ["book", "season"], [["b", 2023]])
+    with pytest.raises(SystemExit) as exc:
+        load_odds.main([str(snap), "--out", str(tmp_path / "odds.csv")])
+    assert "missing required columns" in str(exc.value)
+
+
+def test_report_problem_catches_rows_that_go_missing():
+    good = [("input_rows", 4), ("unpaired", 2), ("main_line", 2), ("output_lines", 1)]
+    bad = [("input_rows", 5), ("unpaired", 2), ("main_line", 2), ("output_lines", 1)]
+    assert load_odds.report_problem(good) is None
+    assert "accounts for 4 rows but the file has 5" in load_odds.report_problem(bad)

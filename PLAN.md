@@ -181,16 +181,26 @@ Quickstart, table lineage (`raw_player_stats → stg_player_week / player_name_x
 ### 5.1 Odds loader: `scripts/load_odds.py` + `sql/loaders/odds_from_snapshots.sql`
 - Input: snapshot CSV, one row per (snapshot_time, book, player, market, side).
   Required `book, season, week, player_name, team, market, side, line, price,
-  snapshot_time`; optional `commence_time`.
-- `snapshot_rows`: every input row plus `drop_reason` (first match wins):
-  `unknown_market`, `unknown_side`, `missing_line_or_price`, `invalid_price`
-  (|price| < 100), `after_kickoff` (snapshot_time > commence_time).
-- `paired`: exactly one over and one under per (line key, snapshot_time, line).
-- Main line per snapshot: the pair with no-vig P(over) nearest 0.5 (ties: lower
-  line). Open = first snapshot, close = last, per (book, season, week,
-  player_name, team, market).
-- `loader_report` accounts for every input row; output columns match
-  `src/pipeline.py` ODDS_COLUMNS.
+  snapshot_time`; optional `commence_time`. Columns are matched BY NAME (any
+  order, extra columns ignored, BOM and padded names fine); everything is read
+  as text and converted in SQL with TRY_CAST, so a bad cell drops a row
+  instead of the file. The connection runs with `TimeZone = 'UTC'`, so naive
+  timestamps mean UTC on every machine.
+- Prop key: `build_key(player_name, team)` (the pipeline's own UDF), so
+  spelling changes between snapshots don't split one prop into two.
+- `snapshot_rows`: every input row plus `drop_reason`. Row checks first
+  (`missing_key`, `unknown_market`, `unknown_side`, `missing_line_or_price`,
+  `invalid_price`, `after_kickoff` against the max kickoff seen for that
+  player-week), then neighbour checks on the survivors (`conflicting_price`:
+  one side/line/moment with two prices, all dropped; `duplicate`: exact
+  repeats beyond the first).
+- `paired`: both sides present per (prop, snapshot_time, line).
+- `main_lines`: per snapshot, the pair with no-vig P(over) nearest 0.5
+  (rounded to 9 places so mirror prices tie; ties to the lower line).
+- `odds_lines`: open = first snapshot, close = last; name/team as written in
+  the last snapshot.
+- `loader_report`: input_rows = drop reasons + unpaired + alternate_line +
+  main_line. `load()` raises and writes nothing if that fails.
 - `src/pipeline.py` prints the FAKE banner when the file name OR any `source`
   value contains FAKE.
 

@@ -30,13 +30,23 @@ make odds SNAPSHOTS=path/to/snapshots.csv     # writes data/odds/odds.csv
 make pipeline ODDS=data/odds/odds.csv
 ```
 
-Snapshot columns: `book, season, week, player_name, team, market, side, line,
-price, snapshot_time` and optionally `commence_time` (kickoff). The loader
-pairs each over with its under, drops snapshots taken after kickoff, keeps the
-main line when a book also posts alternates, and takes the first and last pair
-as the open and close. It prints how many input rows were dropped and why. See
-the docstring in `scripts/load_odds.py` for the accepted market and side
-spellings.
+Snapshot columns, matched by name in any order (extra columns are ignored):
+`book, season, week, player_name, team, market, side, line, price,
+snapshot_time` and optionally `commence_time` (kickoff). Times without a
+timezone offset are read as UTC.
+
+The loader:
+* groups snapshots into props on the same name+team key the pipeline uses, so
+  "KC" and "Kansas City Chiefs" (or "D.J." and "DJ") stay one prop;
+* drops unusable rows with a reason: missing key fields, unknown market or
+  side, missing or invalid price, after kickoff, exact duplicates, and
+  conflicting prices for the same side at the same moment;
+* pairs each over with its under, keeps the main line when a book also posts
+  alternates, and takes the first and last pair as the open and close;
+* prints where every input row went, and refuses to write if the numbers don't
+  add up.
+
+See the docstring in `scripts/load_odds.py` for the accepted spellings.
 Query the result with `python3 scripts/q.py "SELECT ..."` (or the `duckdb`
 CLI if you have it); all outputs are plain tables.
 

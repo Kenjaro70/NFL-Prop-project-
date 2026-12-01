@@ -9,11 +9,11 @@ collapsible `<details>` blocks. Try each one before you open it.
 0. [Setup](#0-setup)
 1. [The big picture](#1-the-big-picture)
 2. [Guided tour: read each file, then explain it back](#2-guided-tour)
-3. [Exercises, level 1 to 4](#3-exercises)
+3. [Exercises, level 1 to 5](#3-exercises)
 4. [Spot the bug](#4-spot-the-bug)
 5. [Rewrite drills: the tests are your grader](#5-rewrite-drills)
 6. [Glossary](#6-glossary)
-7. [Suggested two-week plan](#7-suggested-two-week-plan)
+7. [Suggested plan](#7-suggested-plan)
 
 ---
 
@@ -23,7 +23,7 @@ collapsible `<details>` blocks. Try each one before you open it.
 pip install -r requirements.txt
 make data        # downloads 2021-2024 nflverse player stats into data/raw/
 make pipeline    # builds data/nfl.duckdb (prints a loud FAKE-odds banner)
-make test        # 112 tests, all offline
+make test        # the whole test suite, all offline
 ```
 
 To run any query against the database:
@@ -61,6 +61,16 @@ data/raw/player_stats_*.parquet          tests/fixtures/FAKE_odds.csv
                ── market_lines  1 row / odds line, + match_status, P(over)
         ▼
 04_eval.sql    ── bet_results, clv_summary, calibration_buckets
+```
+
+Before all of that, real odds go through a separate step:
+
+```
+odds snapshots (CSV from a vendor)
+        ▼
+scripts/load_odds.py + sql/loaders/odds_from_snapshots.sql
+        ▼
+data/odds/odds.csv   ── same columns as FAKE_odds.csv ──▶  make pipeline ODDS=data/odds/odds.csv
 ```
 
 How it runs. `src/pipeline.py` does five things in order:
@@ -259,6 +269,99 @@ actual over rate − average predicted probability. A positive gap means overs
 hit *more* often than the model said, so it was too pessimistic.
 </details>
 
+### `sql/02_features.sql` again: team shares
+
+`player_features` also carries `avg_target_share_l6` and `avg_carry_share_l6`:
+the player's share of the team's targets (carries) per game, averaged over the
+same last-6 window. Two CTEs build it: `team_week` (team totals per game) and
+`game_shares` (each player's share of them).
+
+<details><summary>Q19. A share for game t divides by the team's total in game t. Isn't that leakage?</summary>
+
+No. The per-game share for game *t* is only ever *averaged into later games*,
+because the window still ends at `1 PRECEDING`. Game *t*'s own feature uses
+games before *t*. The leakage tests mutate a teammate's stats in week *t* and
+check that nobody's features at weeks ≤ *t* change.
+</details>
+
+<details><summary>Q20. Why is the join to team_week a LEFT JOIN?</summary>
+
+A player whose team code isn't recognized has `team = NULL`, and
+`NULL = NULL` is never true. An inner join would silently drop those rows, and
+`player_features` would have fewer rows than `stg_player_week`. The pipeline's
+`features_rowcount_mismatch` check caught exactly this while the feature was
+being written. With a LEFT JOIN the row stays and its share is NULL.
+</details>
+
+### `sql/loaders/odds_from_snapshots.sql` (run by `scripts/load_odds.py`)
+
+Vendors deliver odds as *snapshots*: one row per book, player, market,
+**side** and time. The loader turns them into one row per prop with an open
+and a close. Read it in this order: `snapshot_rows` → `paired` →
+`main_lines` → `odds_lines` → `loader_report`.
+
+<details><summary>Q21. Why does the loader read every column as text and convert it in SQL?</summary>
+
+Two reasons:
+
+1. **By name, not position.** The first version gave DuckDB a list of column
+   types, which it applied *by position*. A vendor file with `team` before
+   `player_name` loaded without error and swapped them. Reading the header
+   and selecting columns by name fixes that and ignores extra columns.
+2. **One bad cell, one bad row.** With `TRY_CAST`, a price like `abc` becomes
+   NULL and the row is dropped as `invalid_price`. A strict type would crash
+   the whole file.
+</details>
+
+<details><summary>Q22. Why group props on build_key(player_name, team) instead of the raw name and team?</summary>
+
+Vendors change spellings between snapshots: "KC" then "Kansas City Chiefs",
+"D.J. Moore" then "DJ Moore". Grouping on raw text split one prop into two
+lines, each with open = close, and the pipeline graded the same bet twice.
+`build_key` is the pipeline's own key, so every spelling lands in one prop.
+</details>
+
+<details><summary>Q23. What is the difference between a "duplicate" and a "conflicting_price"?</summary>
+
+Both are two rows for the same side, line and moment:
+
+- **duplicate:** same price. It's just a re-send. Keep the first, drop the rest.
+- **conflicting_price:** different prices. We can't know which is right, so
+  drop them all. The other side of that line is then left `unpaired`.
+
+Before this rule, either case killed the pair silently and moved the open or
+close to a different snapshot.
+</details>
+
+<details><summary>Q24. How does the loader pick the "main" line when a book posts alternates?</summary>
+
+Per snapshot it keeps the pair whose no-vig P(over) is nearest 0.5, using
+`QUALIFY row_number() OVER (... ORDER BY round(abs(nv_over - 0.5), 9), line) = 1`.
+That's a heuristic: the main line is usually the one priced near even.
+
+The `round(..., 9)` makes mirror prices (−130/+110 against +110/−130) tie
+exactly despite floating-point noise, and then `line` breaks the tie the same
+way every time.
+</details>
+
+<details><summary>Q25. The report must add up to input_rows. Why insist on that?</summary>
+
+Every input row lands in exactly one bucket: a drop reason, `unpaired`,
+`alternate_line` or `main_line`. If they don't sum to `input_rows`, some rows
+went missing *without a reason*, which is how silent bugs hide. `load()`
+raises and writes nothing in that case. It's the loader's version of the
+pipeline's "must return 0" checks.
+</details>
+
+<details><summary>Q26. Why SET TimeZone = 'UTC'?</summary>
+
+A timestamp without an offset ("2023-10-01 12:50:00") is interpreted in the
+session's time zone, which defaults to the machine's. On a New York laptop
+that snapshot is 16:50Z; on a UTC server it's 12:50Z. Against a 17:00Z kickoff,
+the same file gave different closes on different machines. Fixing the session
+time zone makes the result the same everywhere.
+</details>
+
 ---
 
 ## 3. Exercises
@@ -391,8 +494,9 @@ the join columns.
 `nullif(x, 0)` turns a 0 into NULL, so you get NULL instead of a
 divide-by-zero.
 
-Bonus: this would make a good new feature for `02`. Can you add a leak-free
-`avg_target_share_l6`?
+Bonus: this is now a real feature. Compare your query with the `team_week`
+and `game_shares` CTEs in `02_features.sql`. What does the real version do
+differently, and why? (Hint: Q20.)
 </details>
 
 **2.4** How many fake odds lines matched? Group `market_lines` by
@@ -559,6 +663,125 @@ the habit protects you elsewhere.
 `market, side`, with bet count, win rate excluding pushes, and total profit.
 There's no answer key for this one. Check it by hand against `bet_results`.
 
+**3.5** Which WRs had the highest last-6 target share going into week 10 of
+2024? Only count players with at least 3 prior games.
+
+<details><summary>Answer</summary>
+
+```sql
+SELECT f.season, f.week, s.player_display_name, s.team,
+       round(f.avg_target_share_l6, 3) AS tgt_share_l6
+FROM player_features AS f
+JOIN stg_player_week AS s USING (player_id, season, week)
+WHERE f.season = 2024 AND f.week = 10
+  AND f.position = 'WR' AND f.n_prior_games >= 3
+ORDER BY f.avg_target_share_l6 DESC
+LIMIT 5;
+```
+Malik Nabers is first at about 0.416, then Justin Jefferson at 0.348.
+
+The join takes the name from `stg_player_week`. Both tables have one row per
+player-week, so the row count doesn't change. "Going into week 10" is exactly
+what the feature means: the window ends before week 10's game.
+</details>
+
+### Level 5: the odds loader
+
+These run anywhere; they build their own tiny data with `VALUES`.
+
+**5.1** Here are one book's snapshots for one prop. Pair overs with unders,
+then report the open and close line and prices. Notice the lone 71.5 over.
+
+```sql
+WITH snaps(book, side, line, price, snapshot_time) AS (VALUES
+  ('fb', 'over',  70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'under', 70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'over',  72.5, -115, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'under', 72.5, -105, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'over',  71.5, -110, TIMESTAMPTZ '2023-09-29 12:00:00+00')
+)
+SELECT ...
+```
+
+<details><summary>Answer</summary>
+
+```sql
+WITH snaps(book, side, line, price, snapshot_time) AS (VALUES
+  ('fb', 'over',  70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'under', 70.5, -110, TIMESTAMPTZ '2023-09-26 12:00:00+00'),
+  ('fb', 'over',  72.5, -115, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'under', 72.5, -105, TIMESTAMPTZ '2023-10-01 16:50:00+00'),
+  ('fb', 'over',  71.5, -110, TIMESTAMPTZ '2023-09-29 12:00:00+00')
+),
+paired AS (
+  SELECT book, snapshot_time, line,
+         any_value(price) FILTER (WHERE side = 'over')  AS over_price,
+         any_value(price) FILTER (WHERE side = 'under') AS under_price
+  FROM snaps
+  GROUP BY book, snapshot_time, line
+  HAVING count(*) FILTER (WHERE side = 'over')  = 1
+     AND count(*) FILTER (WHERE side = 'under') = 1
+)
+SELECT book,
+       arg_min(line, snapshot_time)        AS open_line,
+       arg_min(over_price, snapshot_time)  AS open_over,
+       arg_max(line, snapshot_time)        AS close_line,
+       arg_max(over_price, snapshot_time)  AS close_over,
+       arg_max(under_price, snapshot_time) AS close_under
+FROM paired
+GROUP BY book;
+```
+Open 70.5 at −110, close 72.5 at −115/−105. The lone 71.5 over never forms a
+pair, so `HAVING` drops it.
+
+`arg_min(x, t)` means "the x on the row with the smallest t". The loader uses
+`row_number()` twice instead (`n_from_open`, `n_from_close`), which takes more
+lines but shows the idea step by step. Both give the same answer.
+</details>
+
+**5.2** Add a row `('fb', 'over', 72.5, -115, ...16:50...)`, an exact copy of
+the closing over. What happens to the close in your 5.1 query, and why? How
+does the loader avoid it?
+
+<details><summary>Answer</summary>
+
+The 16:50 group now has 2 overs, so `HAVING ... = 1` rejects it, and the close
+silently falls back to 70.5. One re-sent row changed the result with no
+warning.
+
+The loader removes exact copies first (`duplicate`), so the pair survives. If
+the copies had *different* prices, it drops them as `conflicting_price` and
+reports it. Either way the report says what happened (Q23).
+</details>
+
+**5.3** Write the main-line rule on its own: for each snapshot, keep the
+pair whose no-vig P(over) is nearest 0.5. Use these alternates:
+4.5 at −180/+150, 5.5 at −110/−110, 6.5 at +160/−195.
+
+<details><summary>Answer</summary>
+
+```sql
+WITH pairs(line, over_price, under_price) AS (VALUES
+  (4.5, -180, 150), (5.5, -110, -110), (6.5, 160, -195)
+),
+probs AS (
+  SELECT *,
+         CASE WHEN over_price < 0 THEN -over_price / (-over_price + 100.0)
+              ELSE 100.0 / (over_price + 100.0) END  AS imp_over,
+         CASE WHEN under_price < 0 THEN -under_price / (-under_price + 100.0)
+              ELSE 100.0 / (under_price + 100.0) END AS imp_under
+  FROM pairs
+)
+SELECT line, round(imp_over / (imp_over + imp_under), 3) AS nv_over
+FROM probs
+QUALIFY row_number() OVER (
+    ORDER BY round(abs(imp_over / (imp_over + imp_under) - 0.5), 9), line
+) = 1;
+```
+5.5 wins with nv_over 0.5. The 4.5 line is about 0.62 and the 6.5 line about
+0.37.
+</details>
+
 ---
 
 ## 4. Spot the bug
@@ -651,6 +874,61 @@ Only `test_stg_nulls_become_zero` catches it, using a NaN planted in the
 fixture.
 </details>
 
+**I.** `sql/02_features.sql`, `game_shares` CTE:
+```sql
+    JOIN team_week AS t          -- was LEFT JOIN
+```
+<details><summary>Answer</summary>
+
+**Dropped rows.** Any player with an unknown (NULL) team vanishes from
+`player_features`. The fixture has no unknown teams, so only the 3 tests that
+plant one catch it, including `test_unknown_team_keeps_row_with_null_share`.
+On a run with one, the `features_rowcount_mismatch` check stops the pipeline.
+</details>
+
+**J.** `sql/loaders/odds_from_snapshots.sql`, `main_lines`:
+```sql
+    ORDER BY line                -- was ORDER BY round(abs(nv_over - 0.5), 9), line
+```
+<details><summary>Answer</summary>
+
+**Wrong logic.** The lowest alternate becomes the "main" line, so Kelce's
+receptions prop opens at 4.5 instead of 5.5. 2 tests fail, including
+`test_alternate_lines_keep_the_main_line`.
+</details>
+
+**K.** `sql/loaders/odds_from_snapshots.sql`, `neighbour_checks`: delete the
+`'duplicate'` line.
+<details><summary>Answer</summary>
+
+**Wrong logic, and quiet.** A re-sent row now makes 2 overs at that moment,
+`paired` rejects the snapshot, and the open moves to a later snapshot. Only
+`test_exact_duplicate_rows_do_not_change_the_line` catches it. The report
+still adds up, because the rows are counted as `unpaired`, so accounting
+alone can't see this bug.
+</details>
+
+**L.** `sql/loaders/odds_from_snapshots.sql`, `ordered`:
+```sql
+row_number() OVER (prop_history ORDER BY snapshot_time DESC) AS n_from_open   -- was ASC
+```
+<details><summary>Answer</summary>
+
+**Wrong logic.** Open and close become the same (last) snapshot, so every line
+move disappears and CLV is always 0. 10 tests fail.
+</details>
+
+**M.** `sql/loaders/odds_from_snapshots.sql`, `named`:
+```sql
+        player_name || '|' || team AS player_key,   -- was build_key(player_name, team)
+```
+<details><summary>Answer</summary>
+
+**Fan-out downstream.** "KC" and "Kansas City Chiefs" become two props, so one
+bet is graded twice by the pipeline (see Q22). 3 tests fail, including
+`test_team_spelling_change_does_not_double_count_bets`.
+</details>
+
 **E (discussion).** `sql/04_eval.sql`, `graded` CTE:
 ```sql
             ELSE 'push'          -- was: WHEN actual = open_line THEN 'push'
@@ -690,7 +968,8 @@ The tests are your grader. For each drill:
 | 2 | `sql/02_features.sql` | PLAN.md §2.4 | `pytest tests/test_features_leakage.py -q` |
 | 3 | `sql/03_market.sql` | PLAN.md §2.5 | `pytest tests/test_market_eval.py -q` |
 | 4 | `sql/04_eval.sql` | PLAN.md §2.6 | `pytest tests/test_market_eval.py -q` |
-| Final | all four | — | `make test` (all 112) |
+| 5 | `sql/loaders/odds_from_snapshots.sql` | PLAN.md §5.1 | `pytest tests/test_load_odds.py tests/test_adversarial_loader.py -q` |
+| Final | all five | — | `make test` |
 
 Tips:
 
@@ -714,6 +993,8 @@ Tips:
    Its grain: player_id, season, week, market.
 4. Write the `match_status` `CASE` from memory, in the right order.
 5. Write `calibration_buckets` from memory. Why `least(..., 0.9)`?
+6. Write the `paired` table from memory: one row per snapshot and line with
+   both sides present.
 
 ---
 
@@ -733,10 +1014,14 @@ Tips:
 | **CLV** | Closing line value: did the market move your way after you bet? It's the most trusted sign of real edge. |
 | **Calibration** | Do 60% predictions come true about 60% of the time? |
 | **Push** | Exact tie on a whole-number line. The stake comes back. |
+| **Snapshot** | One price for one side of one line at one moment, as a vendor records it. |
+| **Open / close** | The first and last pre-kickoff snapshot of a prop. |
+| **Main / alternate line** | A book's headline line (priced near even) versus extra lines at other numbers. |
+| **Share** | A player's fraction of the team's targets or carries in a game. |
 
 ---
 
-## 7. Suggested two-week plan
+## 7. Suggested plan
 
 | Day | Do |
 |---|---|
@@ -752,9 +1037,11 @@ Tips:
 | 10 | Spot-the-bug C, F, G. **Drill 3:** rewrite `03_market.sql`. |
 | 11 | Read `04_eval.sql`; Q16–Q18; exercises 4.1, 4.2. |
 | 12 | **Drill 4:** rewrite `04_eval.sql`. Spot-the-bug E. |
-| 13 | Exercise 4.4, and add `avg_target_share_l6` to `02` with a leakage test. |
-| 14 | Final drill: all four files from blank, `make test` green. |
+| 13 | Exercise 4.4. Q19–Q20, exercise 3.5, spot-the-bug I. |
+| 14 | Read the loader; Q21–Q26; exercises 5.1–5.3. |
+| 15 | Spot-the-bug J, K, L, M. **Drill 5:** rewrite the loader SQL. |
+| 16 | Final drill: all five SQL files from blank, `make test` green. |
 
-Next real-world step: replace `FAKE_odds.csv` with real historical closing
-lines, same columns. Then the CLV and calibration tables start meaning
-something.
+Next real-world step: get real historical odds snapshots, run
+`make odds SNAPSHOTS=...` and `make pipeline ODDS=data/odds/odds.csv`. Then
+the CLV and calibration tables start meaning something.

@@ -1,19 +1,16 @@
 """Offline tests for scripts/get_data.py (no network)."""
 
-import importlib.util
-from pathlib import Path
+import os
+from datetime import date, datetime
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "get_data.py"
+from tests.helpers import load_script
 
 
 @pytest.fixture(scope="module")
 def get_data():
-    spec = importlib.util.spec_from_file_location("get_data", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return load_script("get_data")
 
 
 def test_url_for_season(get_data):
@@ -80,3 +77,56 @@ def test_good_download_is_verified_then_renamed(get_data, tmp_path, monkeypatch)
     assert get_data.download("https://example.invalid/x.parquet", dest) is True
     assert get_data.verify(dest) == 2
     assert [p.name for p in dest.parent.iterdir()] == [dest.name]
+
+
+# --------------------------------------------------------------------------- refresh
+def _set_saved_on(path, day):
+    """Pretend the file was written at noon on `day`."""
+    ts = datetime(day.year, day.month, day.day, 12).timestamp()
+    os.utime(path, (ts, ts))
+
+
+def _parquet(path, n=2):
+    import pandas as pd
+
+    pd.DataFrame({"player_id": [f"p{i}" for i in range(n)]}).to_parquet(path, index=False)
+    return path
+
+
+def test_season_is_over_on_march_first(get_data):
+    assert get_data.season_over(2023) == date(2024, 3, 1)
+
+
+def test_saved_before_season_ended_uses_the_file_time(get_data, tmp_path):
+    f = _parquet(tmp_path / "player_stats_2023.parquet")
+    _set_saved_on(f, date(2024, 2, 29))     # after the Super Bowl, before March 1
+    assert get_data.saved_before_season_ended(f, 2023)
+    _set_saved_on(f, date(2024, 3, 1))
+    assert not get_data.saved_before_season_ended(f, 2023)
+
+
+def test_copy_saved_mid_season_is_downloaded_again(get_data, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "raw"
+    out.mkdir()
+    old = _parquet(out / "player_stats_2023.parquet", n=2)   # weeks 1-10, say
+    _set_saved_on(old, date(2023, 11, 15))
+    fresh = _parquet(tmp_path / "fresh.parquet", n=5)         # the full season
+    monkeypatch.setattr(get_data.urllib.request, "urlopen",
+                        lambda url, timeout: _FakeResponse(fresh))
+    get_data.main(["--seasons", "2023", "--out", str(out)])
+    assert get_data.verify(old) == 5
+    assert "refreshed" in capsys.readouterr().out
+
+
+def test_copy_saved_after_the_season_is_reused(get_data, tmp_path, monkeypatch, capsys):
+    out = tmp_path / "raw"
+    out.mkdir()
+    done = _parquet(out / "player_stats_2023.parquet", n=2)
+    _set_saved_on(done, date(2024, 6, 1))
+
+    def boom(*args, **kwargs):
+        raise AssertionError("a finished season saved after it ended must not be fetched")
+
+    monkeypatch.setattr(get_data.urllib.request, "urlopen", boom)
+    get_data.main(["--seasons", "2023", "--out", str(out)])
+    assert "(cached)" in capsys.readouterr().out

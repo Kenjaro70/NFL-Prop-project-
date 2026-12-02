@@ -290,6 +290,7 @@ footer { margin-top: 4rem; color: var(--muted); font-size: .85rem; }
   <div class="part-head"><span class="part-num">00</span><h2>Setup</h2></div>
   <div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-bash">pip install -r requirements.txt
 make data        # downloads 2021-2024 nflverse player stats into data/raw/
+                 # (re-run during a season: that season is downloaded again)
 make pipeline    # builds data/nfl.duckdb (prints a loud FAKE-odds banner)
 make test        # the whole test suite, all offline</code></pre></div>
   <p>Run any query against the database:</p>
@@ -306,7 +307,7 @@ python3 scripts/q.py scratch/my_query.sql     # or put the query in a file</code
   <div class="flow">
     <div class="stage"><div class="stage-file">load_odds.py</div><div class="stage-body"><div>Optional first step for real odds: <code>sql/loaders/odds_from_snapshots.sql</code> turns vendor snapshots into <code>data/odds/odds.csv</code></div><div class="grain">Same columns as the fake odds file. Then <code>make pipeline ODDS=data/odds/odds.csv</code>.</div></div></div>
     <div class="stage"><div class="stage-file">raw views</div><div class="stage-body"><div><code>raw_player_stats</code> over the parquet files, <code>raw_odds</code> over the fake CSV</div><div class="grain">The only place a file path appears.</div></div></div>
-    <div class="stage"><div class="stage-file">01_staging.sql</div><div class="stage-body"><div><code>stg_player_week</code> — 1 row per player per week</div><div><code>player_name_xwalk</code> — 1 row per player, season and team key</div></div></div>
+    <div class="stage"><div class="stage-file">01_staging.sql</div><div class="stage-body"><div><code>stg_player_week</code> — 1 row per player per week</div><div><code>player_name_xwalk</code> — 1 row per player, season and team key</div><div><code>stg_postseason_weeks</code> — 1 row per playoff week</div></div></div>
     <div class="stage"><div class="stage-file">02_features.sql</div><div class="stage-body"><div><code>player_features</code> — last-6-game averages and team shares, earlier games only</div><div><code>player_projections</code> — 1 row per player, week and market</div></div></div>
     <div class="stage"><div class="stage-file">03_market.sql</div><div class="stage-body"><div><code>stg_odds</code> — no-vig probabilities and the join key</div><div><code>market_lines</code> — 1 row per odds line, with <code>match_status</code> and P(over)</div></div></div>
     <div class="stage"><div class="stage-file">04_eval.sql</div><div class="stage-body"><div><code>bet_results</code>, <code>clv_summary</code>, <code>calibration_buckets</code></div></div></div>
@@ -411,8 +412,8 @@ python3 scripts/q.py scratch/my_query.sql     # or put the query in a file</code
 
   <div class="item" data-key="q15"><div class="item-head"><span class="tag">Q15</span><div class="prompt"><p>List the <code>match_status</code> values in the order they're checked. Why does the order matter?</p></div></div>
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
-      <p><code>bad_odds</code> → <code>unknown_market</code> → <code>no_player</code> → <code>no_game</code> → <code>ambiguous_name</code> → <code>insufficient_history</code> → <code>matched</code>.</p>
-      <p>A <code>CASE</code> returns the first true branch. A row with bad odds <em>and</em> an unknown player should report the most basic problem first: problems with the row itself (<code>bad_odds</code>, <code>unknown_market</code>) come before problems finding the player.</p>
+      <p><code>bad_odds</code> → <code>unknown_market</code> → <code>postseason</code> → <code>no_player</code> → <code>no_game</code> → <code>ambiguous_name</code> → <code>insufficient_history</code> → <code>matched</code>.</p>
+      <p>A <code>CASE</code> returns the first true branch. A row with bad odds <em>and</em> an unknown player should report the most basic problem first: problems with the row itself (<code>bad_odds</code>, <code>unknown_market</code>, <code>postseason</code>) come before problems finding the player.</p>
       <p><code>unknown_market</code> was added after the code review. Before it, a market like <code>longest_reception</code> fell all the way through to <code>insufficient_history</code>, which sent you looking at the player's game history instead of the market name.</p>
     </div></details></div>
 
@@ -480,6 +481,13 @@ python3 scripts/q.py scratch/my_query.sql     # or put the query in a file</code
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
       <p>A timestamp without an offset is interpreted in the session's time zone, which defaults to the machine's. On a New York laptop "2023-10-01 12:50:00" is 16:50Z; on a UTC server it's 12:50Z.</p>
       <p>Against a 17:00Z kickoff, the same file gave different closes on different machines. Fixing the session time zone makes the result the same everywhere.</p>
+    </div></details></div>
+
+  <h3>Playoff weeks: <code>01_staging.sql</code> and <code>03_market.sql</code></h3>
+  <div class="item" data-key="q27"><div class="item-head"><span class="tag">Q27</span><div class="prompt"><p>A line for a playoff game is labelled <code>postseason</code>. Why read the playoff weeks from the data instead of writing <code>week &gt;= 19</code>?</p></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p>Because the first playoff week moved. In nflverse the 2020 regular season ran weeks 1–17 and its playoffs weeks 18–21. From 2021, when the regular season grew to 18 weeks, the playoffs are weeks 19–22. <code>week &gt;= 19</code> would call the 2020 Wild Card round a regular week.</p>
+      <p><code>stg_postseason_weeks</code> instead keeps every (season, week) that has <code>season_type = 'POST'</code> rows in the raw stats, so the data says which weeks are playoffs. The cost: a playoff week with no stats yet can't be recognised, and its line falls back to <code>no_game</code>. A pipeline check, <code>postseason_week_overlap</code>, makes sure no week is both regular season and playoffs.</p>
     </div></details></div>
 </section>
 
@@ -865,7 +873,7 @@ QUALIFY row_number() OVER (
   <ol class="steps">
     <li>Save the original: <code>cp sql/01_staging.sql /tmp/01_original.sql</code></li>
     <li>Clear the file: <code>: &gt; sql/01_staging.sql</code></li>
-    <li>Write it from scratch, using only <code>PLAN.md</code> and this guide.</li>
+    <li>Write it from scratch, using only the <code>PLAN.md</code> sections in the table and this guide. Read each §2 section with the §5 sections it points to: §2 is the original plan, §5 records what changed since.</li>
     <li>Run that file's tests (table below) until they're green.</li>
     <li>Compare with <code>git diff sql/01_staging.sql</code>. Differences are fine if the tests pass; ask whether yours is clearer.</li>
     <li>Restore if you like: <code>git checkout sql/01_staging.sql</code></li>
@@ -873,9 +881,9 @@ QUALIFY row_number() OVER (
   <div class="tbl"><table>
     <thead><tr><th class="chk">Done</th><th>Rewrite</th><th>Spec</th><th>Grader</th></tr></thead>
     <tbody>
-      <tr data-key="drill1"><td class="chk"><input type="checkbox" aria-label="Drill 1 done" id="c-drill1"></td><td class="do"><code>sql/01_staging.sql</code></td><td>PLAN.md §2.3</td><td><code>pytest tests/test_staging.py -q</code></td></tr>
-      <tr data-key="drill2"><td class="chk"><input type="checkbox" aria-label="Drill 2 done" id="c-drill2"></td><td class="do"><code>sql/02_features.sql</code></td><td>PLAN.md §2.4</td><td><code>pytest tests/test_features_leakage.py -q</code></td></tr>
-      <tr data-key="drill3"><td class="chk"><input type="checkbox" aria-label="Drill 3 done" id="c-drill3"></td><td class="do"><code>sql/03_market.sql</code></td><td>PLAN.md §2.5</td><td><code>pytest tests/test_market_eval.py -q</code></td></tr>
+      <tr data-key="drill1"><td class="chk"><input type="checkbox" aria-label="Drill 1 done" id="c-drill1"></td><td class="do"><code>sql/01_staging.sql</code></td><td>PLAN.md §2.3 + §5.5</td><td><code>pytest tests/test_staging.py -q</code></td></tr>
+      <tr data-key="drill2"><td class="chk"><input type="checkbox" aria-label="Drill 2 done" id="c-drill2"></td><td class="do"><code>sql/02_features.sql</code></td><td>PLAN.md §2.4 + §5.2</td><td><code>pytest tests/test_features_leakage.py -q</code></td></tr>
+      <tr data-key="drill3"><td class="chk"><input type="checkbox" aria-label="Drill 3 done" id="c-drill3"></td><td class="do"><code>sql/03_market.sql</code></td><td>PLAN.md §2.5 + §5.4 + §5.5</td><td><code>pytest tests/test_market_eval.py tests/test_odds_file.py -q</code></td></tr>
       <tr data-key="drill4"><td class="chk"><input type="checkbox" aria-label="Drill 4 done" id="c-drill4"></td><td class="do"><code>sql/04_eval.sql</code></td><td>PLAN.md §2.6</td><td><code>pytest tests/test_market_eval.py -q</code></td></tr>
       <tr data-key="drill5"><td class="chk"><input type="checkbox" aria-label="Drill 5 done" id="c-drill5"></td><td class="do"><code>sql/loaders/odds_from_snapshots.sql</code></td><td>PLAN.md §5.1</td><td><code>pytest tests/test_load_odds.py tests/test_adversarial_loader.py -q</code></td></tr>
       <tr data-key="drill6"><td class="chk"><input type="checkbox" aria-label="Final drill done" id="c-drill6"></td><td class="do">All five, from blank</td><td>—</td><td><code>make test</code></td></tr>
@@ -928,6 +936,7 @@ HAVING count(*) &gt; 1;</code></pre></div>
     WHEN market IS NULL
       OR market NOT IN ('pass_yds', 'rush_yds', 'rec_yds', 'receptions')
                                  THEN 'unknown_market'
+    WHEN is_postseason           THEN 'postseason'
     WHEN NOT key_in_season       THEN 'no_player'
     WHEN n_players IS NULL       THEN 'no_game'
     WHEN n_players &gt; 1           THEN 'ambiguous_name'
@@ -1022,7 +1031,7 @@ HAVING count(*) FILTER (WHERE side_std = 'over')  = 1
       <tr data-key="day10"><td class="chk"><input type="checkbox" aria-label="Day 10 done" id="c-day10"></td><td class="day">10</td><td class="do">Spot the bug C, F, G. <strong>Drill 3:</strong> rewrite <code>03_market.sql</code>.</td></tr>
       <tr data-key="day11"><td class="chk"><input type="checkbox" aria-label="Day 11 done" id="c-day11"></td><td class="day">11</td><td class="do">Read <code>04_eval.sql</code>; Q16–Q18; exercises 4.1 and 4.2.</td></tr>
       <tr data-key="day12"><td class="chk"><input type="checkbox" aria-label="Day 12 done" id="c-day12"></td><td class="day">12</td><td class="do"><strong>Drill 4:</strong> rewrite <code>04_eval.sql</code>. Spot the bug E.</td></tr>
-      <tr data-key="day13"><td class="chk"><input type="checkbox" aria-label="Day 13 done" id="c-day13"></td><td class="day">13</td><td class="do">Exercise 4.4. Q19–Q20, exercise 3.5, spot the bug I.</td></tr>
+      <tr data-key="day13"><td class="chk"><input type="checkbox" aria-label="Day 13 done" id="c-day13"></td><td class="day">13</td><td class="do">Exercise 4.4. Q19–Q20, Q27, exercise 3.5, spot the bug I.</td></tr>
       <tr data-key="day14"><td class="chk"><input type="checkbox" aria-label="Day 14 done" id="c-day14"></td><td class="day">14</td><td class="do">Read the loader; Q21–Q26; exercises 5.1–5.3.</td></tr>
       <tr data-key="day15"><td class="chk"><input type="checkbox" aria-label="Day 15 done" id="c-day15"></td><td class="day">15</td><td class="do">Spot the bug J, K, L, M, N. <strong>Drill 5:</strong> rewrite the loader SQL.</td></tr>
       <tr data-key="day16"><td class="chk"><input type="checkbox" aria-label="Day 16 done" id="c-day16"></td><td class="day">16</td><td class="do">Final drill: all five SQL files from blank, <code>make test</code> green.</td></tr>

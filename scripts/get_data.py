@@ -11,6 +11,11 @@ Usage:
     python3 scripts/get_data.py                       # 2021-2024 into data/raw/
     python3 scripts/get_data.py --seasons 2023 --force
 
+A file already on disk is reused, except one saved before its season ended
+(March 1 of the next year): that copy is missing every week played since, so
+it is downloaded again on every run until a copy saved after the season ends.
+--force re-downloads everything.
+
 Uses only the standard library to download, and duckdb to check each file.
 """
 
@@ -18,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import urllib.request
+from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
@@ -36,6 +42,20 @@ def url_for_season(season: int) -> str:
 
 def dest_for_season(season: int, out_dir: Path) -> Path:
     return Path(out_dir) / f"player_stats_{season}.parquet"
+
+
+def season_over(season: int) -> date:
+    """The first day the season is surely finished, Super Bowl included:
+    March 1 of the next year."""
+    return date(season + 1, 3, 1)
+
+
+def saved_before_season_ended(dest: Path, season: int) -> bool:
+    """True if the cached file was written before the season ended, so later
+    weeks may be missing. Uses the file's modification time, which is when
+    download() wrote it."""
+    saved = datetime.fromtimestamp(Path(dest).stat().st_mtime).date()
+    return saved < season_over(season)
 
 
 def download(url: str, dest: Path, force: bool = False) -> bool:
@@ -78,15 +98,21 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seasons", nargs="+", type=int, default=DEFAULT_SEASONS)
     parser.add_argument("--out", type=Path, default=RAW_DIR)
-    parser.add_argument("--force", action="store_true", help="re-download existing files")
+    parser.add_argument("--force", action="store_true",
+                        help="re-download every season, even ones already complete on disk")
     args = parser.parse_args(argv)
 
     args.out.mkdir(parents=True, exist_ok=True)
     for season in args.seasons:
         dest = dest_for_season(season, args.out)
-        fetched = download(url_for_season(season), dest, force=args.force)
+        # A copy saved mid-season lacks every week played since: fetch again.
+        stale = dest.exists() and saved_before_season_ended(dest, season)
+        fetched = download(url_for_season(season), dest, force=args.force or stale)
         rows = verify(dest)
-        status = "downloaded" if fetched else "cached"
+        if stale:
+            status = "refreshed: the old copy was saved before the season ended"
+        else:
+            status = "downloaded" if fetched else "cached"
         print(f"{season}: {rows:>6} rows  ({status})  {dest}")
 
 

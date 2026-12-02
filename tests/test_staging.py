@@ -1,10 +1,7 @@
 """Tests for sql/01_staging.sql: stg_player_week and player_name_xwalk."""
 
 from src.resolve import build_key
-
-
-def rows(con, sql):
-    return con.execute(sql).fetchall()
+from tests.helpers import rows
 
 
 def test_stg_one_row_per_player_week(con):
@@ -76,3 +73,23 @@ def test_xwalk_flags_ambiguous_names(con):
         SELECT count(*) FROM player_name_xwalk
         WHERE is_ambiguous AND join_key <> 'mikewilliams|LAC'
     """) == [(0,)]
+
+
+def test_postseason_weeks_come_from_the_data(con):
+    # The fixture's only playoff row is McCaffrey, 2023 week 19 (season_type POST).
+    assert rows(con, "SELECT season, week FROM stg_postseason_weeks") == [(2023, 19)]
+
+
+def test_a_week_marked_both_regular_and_playoff_fails_the_checks(stats_frame, tmp_path):
+    import pandas as pd
+    import pytest
+
+    from tests.helpers import run_on
+
+    extra = stats_frame[(stats_frame.player_id == "00-0000003")
+                        & (stats_frame.season == 2023) & (stats_frame.week == 3)].copy()
+    extra["season_type"] = "POST"      # 2023 week 3 is also a regular-season week
+    extra["player_id"] = "00-0000099"  # a different player, so no duplicate player-week
+    df = pd.concat([stats_frame, extra], ignore_index=True)
+    with pytest.raises(AssertionError, match="postseason_week_overlap: 1"):
+        run_on(df, tmp_path)

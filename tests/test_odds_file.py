@@ -7,15 +7,11 @@ S2: markets are normalised (case, spaces), and a market the model doesn't
     project is labelled 'unknown_market', not 'insufficient_history'.
 """
 
-import csv
-from pathlib import Path
-
 import pytest
 
 from src import pipeline
 from src.pipeline import ODDS_COLUMNS, run_pipeline
-
-ODDS_CSV = Path(__file__).resolve().parent / "fixtures" / "FAKE_odds.csv"
+from tests.helpers import ODDS_CSV, read_csv_rows, write_csv
 
 MARKETS = {"pass_yds", "rush_yds", "rec_yds", "receptions"}
 
@@ -26,25 +22,7 @@ COMPARE = ("SELECT s.odds_id, s.source, s.book, s.season, s.week, s.player_name,
 
 
 def fixture_rows():
-    with open(ODDS_CSV, newline="") as fh:
-        return list(csv.DictReader(fh))
-
-
-def write_csv(path, header, rows, encoding="utf-8", header_names=None):
-    """Write rows (dicts) under `header`; header_names overrides the text written."""
-    with open(path, "w", newline="", encoding=encoding) as fh:
-        w = csv.writer(fh)
-        w.writerow(header_names or header)
-        for r in rows:
-            w.writerow([r.get(c, "") for c in header])
-    return path
-
-
-@pytest.fixture
-def stats_path(stats_frame, tmp_path):
-    path = tmp_path / "stats.parquet"
-    stats_frame.to_parquet(path, index=False)
-    return path
+    return read_csv_rows(ODDS_CSV)
 
 
 def run_rows(stats_path, odds_path):
@@ -83,7 +61,7 @@ def test_extra_columns_are_ignored(stats_path, tmp_path, baseline):
 def test_bom_and_padded_header_names_are_accepted(stats_path, tmp_path, baseline):
     header = list(ODDS_COLUMNS)
     odds = write_csv(tmp_path / "bom.csv", header, fixture_rows(), encoding="utf-8-sig",
-                     header_names=[f" {c} " for c in header])
+                     header_text=",".join(f" {c} " for c in header))
     assert run_rows(stats_path, odds) == baseline
 
 

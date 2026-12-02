@@ -5,8 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-DJ_MOORE = "00-0000003"
-MAHOMES = "00-0000001"
+from tests.helpers import DJ_MOORE, MAHOMES, frame
 
 # stat in stg_player_week -> feature column in player_features
 FEATURE_SOURCES = {
@@ -17,10 +16,6 @@ FEATURE_SOURCES = {
     "avg_targets_l6": "targets",
     "avg_receptions_l6": "receptions",
 }
-
-
-def frame(con, sql):
-    return con.sql(sql).df()
 
 
 def features(con):

@@ -22,8 +22,8 @@ Schema (one row per player-market line):
 | open_over_price, open_under_price, close_over_price, close_under_price | INTEGER | American odds |
 
 Lines are matched at player-WEEK grain (season, week, name+team key), and
-labelled in this order: `bad_odds`, `unknown_market`, `no_player`, `no_game`,
-`ambiguous_name`, `insufficient_history`, `matched`. Expected: matched 9, ambiguous_name 1,
+labelled in this order: `bad_odds`, `unknown_market`, `postseason`,
+`no_player`, `no_game`, `ambiguous_name`, `insufficient_history`, `matched`. Expected: matched 9, ambiguous_name 1,
 no_player 1, no_game 1.
 
 What each row tests:
@@ -63,7 +63,8 @@ There is no stats file on disk. `tests/conftest.py::make_stats_frame()` builds a
 small deterministic table with the real nflverse `player_stats` columns and the
 tests write it to a temporary parquet file. See its docstring for the formulas
 and the special cases (bye week, NaN stat, playoff game, kicker, trade, name
-collision).
+collision). The one playoff game (McCaffrey, 2023 week 19) is dropped from
+`stg_player_week` and is the only row in `stg_postseason_weeks`.
 
 ## `FAKE_odds_snapshots.csv`: invented snapshots for the odds loader
 

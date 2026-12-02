@@ -1,5 +1,6 @@
 import pytest
 
+from src import resolve
 from src.resolve import (
     OVERRIDES,
     build_key,
@@ -70,6 +71,18 @@ def test_two_token_name_keeps_last_token():
 )
 def test_normalize_team(raw, expected):
     assert normalize_team(raw) == expected
+
+
+def test_override_direction_does_not_matter(monkeypatch):
+    # Both sides of a join go through canonical_name, so every entry works in
+    # either direction: flip all pairs and each alias still meets its name.
+    flipped = {canon: alias for alias, canon in OVERRIDES.items()}
+    for mapping in (dict(OVERRIDES), flipped):
+        monkeypatch.setattr(resolve, "OVERRIDES", mapping)
+        for alias, canon in OVERRIDES.items():
+            assert canonical_name(alias) == canonical_name(canon)
+        assert build_key("Hollywood Brown", "ARI") == build_key("Marquise Brown", "ARI")
+        assert build_key("Josh Palmer", "LAC") == build_key("Joshua Palmer", "LAC")
 
 
 def test_overrides_are_normalized_and_canonical():

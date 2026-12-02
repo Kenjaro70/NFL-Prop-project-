@@ -22,6 +22,7 @@ collapsible `<details>` blocks. Try each one before you open it.
 ```bash
 pip install -r requirements.txt
 make data        # downloads 2021-2024 nflverse player stats into data/raw/
+                 # (re-run during a season: that season is downloaded again)
 make pipeline    # builds data/nfl.duckdb (prints a loud FAKE-odds banner)
 make test        # the whole test suite, all offline
 ```
@@ -52,6 +53,7 @@ data/raw/player_stats_*.parquet          tests/fixtures/FAKE_odds.csv
 01_staging.sql                                    │
    stg_player_week   1 row / player / week        │
    player_name_xwalk 1 row / player / season / team key
+   stg_postseason_weeks 1 row / playoff week
         ▼                                         │
 02_features.sql                                   │
    player_features    rolling last-6-game averages│
@@ -237,11 +239,11 @@ doesn't play is void.
 
 <details><summary>Q15. List the match_status values in the order they're checked. Why does the order matter?</summary>
 
-`bad_odds` → `unknown_market` → `no_player` → `no_game` →
+`bad_odds` → `unknown_market` → `postseason` → `no_player` → `no_game` →
 `ambiguous_name` → `insufficient_history` → `matched`. A `CASE` returns the
 first true branch. A row with bad odds *and* an unknown player should report
 the most basic problem first: problems with the row itself (`bad_odds`,
-`unknown_market`) come before problems finding the player.
+`unknown_market`, `postseason`) come before problems finding the player.
 
 `unknown_market` was added after the code review. Before it, a market like
 `longest_reception` fell all the way through to `insufficient_history`,
@@ -370,6 +372,23 @@ session's time zone, which defaults to the machine's. On a New York laptop
 that snapshot is 16:50Z; on a UTC server it's 12:50Z. Against a 17:00Z kickoff,
 the same file gave different closes on different machines. Fixing the session
 time zone makes the result the same everywhere.
+</details>
+
+### Playoff weeks: `01_staging.sql` and `03_market.sql`
+
+<details><summary>Q27. A line for a playoff game is labelled 'postseason'. Why read the playoff weeks from the data instead of writing week >= 19?</summary>
+
+Because the first playoff week moved. In nflverse the 2020 regular season ran
+weeks 1–17 and its playoffs weeks 18–21. From 2021, when the regular season
+grew to 18 weeks, the playoffs are weeks 19–22. `week >= 19` would call the
+2020 Wild Card round a regular week.
+
+`stg_postseason_weeks` instead keeps every (season, week) that has
+`season_type = 'POST'` rows in the raw stats, so the data says which weeks
+are playoffs. The cost: a playoff week with no stats yet (a game not played)
+can't be recognised, and its line falls back to `no_game`. A pipeline check,
+`postseason_week_overlap`, makes sure no week is both regular season and
+playoffs.
 </details>
 
 ---
@@ -980,7 +999,9 @@ The tests are your grader. For each drill:
 
 1. Save the original: `cp sql/01_staging.sql /tmp/01_original.sql`.
 2. Clear the file: `: > sql/01_staging.sql`.
-3. Write it from scratch, using only `PLAN.md` §2.3 and this guide.
+3. Write it from scratch, using only the `PLAN.md` sections in the table
+   below and this guide. Read each §2 section together with the §5 sections
+   it points to: §2 is the original plan, and §5 records what changed since.
 4. Run the tests for that file, listed below, until they're green.
 5. Compare with `git diff sql/01_staging.sql`. Differences are fine if the
    tests pass. Ask yourself whether yours is clearer.
@@ -988,9 +1009,9 @@ The tests are your grader. For each drill:
 
 | Drill | Rewrite | Spec | Grader |
 |---|---|---|---|
-| 1 | `sql/01_staging.sql` | PLAN.md §2.3 | `pytest tests/test_staging.py -q` |
-| 2 | `sql/02_features.sql` | PLAN.md §2.4 | `pytest tests/test_features_leakage.py -q` |
-| 3 | `sql/03_market.sql` | PLAN.md §2.5 | `pytest tests/test_market_eval.py -q` |
+| 1 | `sql/01_staging.sql` | PLAN.md §2.3 + §5.5 | `pytest tests/test_staging.py -q` |
+| 2 | `sql/02_features.sql` | PLAN.md §2.4 + §5.2 | `pytest tests/test_features_leakage.py -q` |
+| 3 | `sql/03_market.sql` | PLAN.md §2.5 + §5.4 + §5.5 | `pytest tests/test_market_eval.py tests/test_odds_file.py -q` |
 | 4 | `sql/04_eval.sql` | PLAN.md §2.6 | `pytest tests/test_market_eval.py -q` |
 | 5 | `sql/loaders/odds_from_snapshots.sql` | PLAN.md §5.1 | `pytest tests/test_load_odds.py tests/test_adversarial_loader.py -q` |
 | Final | all five | — | `make test` |
@@ -1061,7 +1082,7 @@ Tips:
 | 10 | Spot-the-bug C, F, G. **Drill 3:** rewrite `03_market.sql`. |
 | 11 | Read `04_eval.sql`; Q16–Q18; exercises 4.1, 4.2. |
 | 12 | **Drill 4:** rewrite `04_eval.sql`. Spot-the-bug E. |
-| 13 | Exercise 4.4. Q19–Q20, exercise 3.5, spot-the-bug I. |
+| 13 | Exercise 4.4. Q19–Q20, Q27, exercise 3.5, spot-the-bug I. |
 | 14 | Read the loader; Q21–Q26; exercises 5.1–5.3. |
 | 15 | Spot-the-bug J, K, L, M, N. **Drill 5:** rewrite the loader SQL. |
 | 16 | Final drill: all five SQL files from blank, `make test` green. |

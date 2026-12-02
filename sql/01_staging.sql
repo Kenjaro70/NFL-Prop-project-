@@ -6,6 +6,7 @@
 --                      regular-season games of QB/RB/WR/TE, cleaned and typed
 --   player_name_xwalk  one row per (player_id, season, join_key)
 --                      the "which player does this name+team mean?" lookup
+--   stg_postseason_weeks  one row per (season, week) of a playoff week
 --
 -- Input:  raw_player_stats  (view over the nflverse parquet files, made by
 --                            src/pipeline.py)
@@ -158,3 +159,22 @@ JOIN key_counts AS k
   ON k.season = p.season
  AND k.join_key = p.join_key
 ORDER BY p.season, p.join_key, p.player_id;
+
+
+-- -----------------------------------------------------------------------------
+-- stg_postseason_weeks
+-- Grain: season, week
+--
+-- The playoff weeks that appear in the raw stats. stg_player_week keeps the
+-- regular season only, so without this table 03_market.sql could only call a
+-- playoff line 'no_game'. Read from the data, not hard-coded, because the
+-- first playoff week moved: week 18 for 2020 and earlier, week 19 from 2021,
+-- when the regular season grew to 18 weeks.
+-- -----------------------------------------------------------------------------
+CREATE OR REPLACE TABLE stg_postseason_weeks AS
+SELECT DISTINCT
+    CAST(season AS INTEGER) AS season,
+    CAST(week AS INTEGER)   AS week
+FROM raw_player_stats
+WHERE season_type = 'POST'
+ORDER BY season, week;

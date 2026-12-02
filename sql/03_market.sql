@@ -11,6 +11,7 @@
 -- Inputs: raw_odds            (view over the odds CSV, made by src/pipeline.py)
 --         stg_player_week     (01_staging.sql)  who played which week
 --         player_name_xwalk   (01_staging.sql)  which keys exist each season
+--         stg_postseason_weeks (01_staging.sql) which weeks are playoffs
 --         player_projections  (02_features.sql)
 -- UDFs:   normalize_team, build_key, normal_cdf  (Python, src/pipeline.py)
 -- =============================================================================
@@ -142,6 +143,8 @@ ORDER BY odds_id;
 --                          missing/invalid
 --   'unknown_market'       not one of the four markets 02_features.sql
 --                          projects (or blank), so it can never get a projection
+--   'postseason'           a playoff week; the model is regular season only
+--                          (only weeks with playoff rows in the stats are known)
 --   'no_player'            join_key never seen in that season, or the team is
 --                          unknown ('|?' keys never match, even each other)
 --   'no_game'              key known that season, but no game that week
@@ -185,6 +188,7 @@ odds_player AS (
     SELECT
         o.*,
         sk.join_key IS NOT NULL AS key_in_season,
+        pw.week IS NOT NULL      AS is_postseason,
         wk.n_players,
         -- a player_id only when exactly one player owns the key that week
         CASE WHEN wk.n_players = 1 THEN wk.any_player_id END AS player_id
@@ -198,6 +202,10 @@ odds_player AS (
           AND wk.week     = o.week
           AND wk.join_key = o.join_key
           AND o.join_key NOT LIKE '%|?'
+    -- unique on (season, week), so this can't fan out either
+    LEFT JOIN stg_postseason_weeks AS pw
+           ON pw.season = o.season
+          AND pw.week   = o.week
 ),
 
 -- Attach the projection for that player, week and market.
@@ -235,6 +243,7 @@ labelled AS (
             WHEN market IS NULL
               OR market NOT IN ('pass_yds', 'rush_yds', 'rec_yds', 'receptions')
                                          THEN 'unknown_market'
+            WHEN is_postseason           THEN 'postseason'
             WHEN NOT key_in_season       THEN 'no_player'
             WHEN n_players IS NULL       THEN 'no_game'
             WHEN n_players > 1           THEN 'ambiguous_name'

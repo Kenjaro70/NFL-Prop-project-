@@ -4,9 +4,7 @@ import csv
 
 import pytest
 
-
-def rows(con, sql):
-    return con.execute(sql).fetchall()
+from tests.helpers import ODDS_HEADER, rows
 
 
 def test_odds_fixture_is_labeled_fake(odds_csv):
@@ -137,25 +135,22 @@ def test_invalid_american_prices_give_null(con):
 
 
 def _odds_file(tmp_path, lines):
-    header = ("source,odds_id,book,season,week,player_name,team,market,open_line,"
-              "open_over_price,open_under_price,close_line,close_over_price,close_under_price")
+    """Write raw CSV lines under the odds header (lines read like the file)."""
     path = tmp_path / "FAKE_small_odds.csv"
-    path.write_text("\n".join([header, *lines]) + "\n")
+    path.write_text("\n".join([",".join(ODDS_HEADER), *lines]) + "\n")
     return path
 
 
-def test_bad_odds_stale_team_and_unknown_close(stats_frame, tmp_path):
+def test_bad_odds_stale_team_and_unknown_close(stats_path, tmp_path):
     from src.pipeline import run_pipeline
 
-    stats = tmp_path / "stats.parquet"
-    stats_frame.to_parquet(stats, index=False)
     odds = _odds_file(tmp_path, [
         "FAKE,1,b,2023,5,DJ Moore,CHI,rec_yds,70.5,50,-110,70.5,-110,-110",   # invalid price
         "FAKE,2,b,2023,5,DJ Moore,CHI,rec_yds,,-110,-110,70.5,-110,-110",     # no open line
         "FAKE,3,b,2023,5,Marquise Brown,ARI,rec_yds,50.5,-110,-110,50.5,-110,-110",  # stale team
         "FAKE,4,b,2023,5,DJ Moore,CHI,rec_yds,70.5,-110,-110,,,",             # close unknown
     ])
-    c = run_pipeline(stats_path=stats, odds_path=odds)
+    c = run_pipeline(stats_path=stats_path, odds_path=odds)
     status = dict(rows(c, "SELECT odds_id, match_status FROM market_lines"))
     assert status == {1: "bad_odds", 2: "bad_odds", 3: "no_game", 4: "matched"}
     [(beat, clv_prob, result)] = rows(c, "SELECT beat_close, clv_prob, result FROM bet_results")
@@ -163,3 +158,21 @@ def test_bad_odds_stale_team_and_unknown_close(stats_frame, tmp_path):
     [(pct,)] = rows(c, "SELECT pct_beat_close FROM clv_summary")
     assert pct is None  # the only bet has an unknown close: ignored, not counted as 0
     c.close()
+
+
+def test_playoff_week_lines_are_labelled_postseason(stats_path, tmp_path):
+    from src.pipeline import run_pipeline
+
+    # The fixture has playoff stats for 2023 week 19 only.
+    odds = _odds_file(tmp_path, [
+        "FAKE,1,b,2023,19,Christian McCaffrey,SF,rush_yds,85.5,-110,-110,85.5,-110,-110",
+        "FAKE,2,b,2023,19,DJ Moore,CHI,rec_yds,70.5,-110,-110,70.5,-110,-110",   # didn't play
+        "FAKE,3,b,2023,19,DJ Moore,CHI,anytime_td,0.5,-110,-110,0.5,-110,-110",  # row's own problem first
+        "FAKE,4,b,2023,20,Christian McCaffrey,SF,rush_yds,85.5,-110,-110,85.5,-110,-110",
+    ])
+    c = run_pipeline(stats_path=stats_path, odds_path=odds)
+    status = dict(rows(c, "SELECT odds_id, match_status FROM market_lines"))
+    c.close()
+    # week 20 has no playoff rows in the fixture, so it can't be recognised:
+    # it falls back to no_game (the player is known that season, no game that week)
+    assert status == {1: "postseason", 2: "postseason", 3: "unknown_market", 4: "no_game"}

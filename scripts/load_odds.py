@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))  # so `src` imports when run as a script
 
-from src.pipeline import ODDS_COLUMNS, register_udfs  # noqa: E402
+from src.pipeline import ODDS_COLUMNS, csv_header, register_udfs, sql_ident  # noqa: E402
 
 LOADER_SQL = ROOT / "sql" / "loaders" / "odds_from_snapshots.sql"
 DEFAULT_OUT = ROOT / "data" / "odds" / "odds.csv"
@@ -51,25 +51,6 @@ OUTPUT_COLUMNS = list(ODDS_COLUMNS)
 def _sql_str(text: str) -> str:
     """Text as the inside of a SQL string literal (' doubled)."""
     return text.replace("'", "''")
-
-
-def _sql_ident(name: str) -> str:
-    """A column name as a quoted SQL identifier (" doubled)."""
-    return '"' + name.replace('"', '""') + '"'
-
-
-def read_header(con, path: Path) -> dict[str, str]:
-    """Map each cleaned column name to the name DuckDB gives it.
-
-    Asking DuckDB (instead of Python's csv module) means both sides agree on
-    the names: DuckDB already drops the byte-order mark Excel puts at the start
-    of a CSV and the spaces around names. strip() is a second safety net.
-    """
-    cols = con.execute(
-        f"DESCRIBE SELECT * FROM read_csv('{_sql_str(str(path.resolve()))}',"
-        " header = true, all_varchar = true)"
-    ).fetchall()
-    return {name.strip().lstrip("\ufeff"): name for name, *_ in cols}
 
 
 def report_problem(report: list[tuple[str, int]]) -> str | None:
@@ -91,7 +72,7 @@ def load(snapshots: Path, out: Path, source: str) -> list[tuple[str, int]]:
 
 
 def _load(con, snapshots: Path, out: Path, source: str) -> list[tuple[str, int]]:
-    header = read_header(con, snapshots)
+    header = csv_header(con, snapshots)  # shared with the pipeline: same rules
     missing = [c for c in REQUIRED if c not in header]
     if missing:
         raise ValueError(f"{snapshots} is missing required columns: {', '.join(missing)}")
@@ -99,8 +80,8 @@ def _load(con, snapshots: Path, out: Path, source: str) -> list[tuple[str, int]]
     # Pick the columns we need BY NAME and give them our names. Everything is
     # read as text (all_varchar); the SQL converts it, so a bad cell becomes a
     # drop reason instead of crashing the whole file.
-    select = [f"{_sql_ident(header[c])} AS {c}" for c in REQUIRED]
-    select += [f"{_sql_ident(header[c])} AS {c}" if c in header
+    select = [f"{sql_ident(header[c])} AS {c}" for c in REQUIRED]
+    select += [f"{sql_ident(header[c])} AS {c}" if c in header
                else f"CAST(NULL AS VARCHAR) AS {c}"
                for c in OPTIONAL]
     select.append(f"'{_sql_str(source)}' AS source_label")

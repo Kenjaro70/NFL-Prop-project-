@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import glob
 import math
+import sys
 from pathlib import Path
 
 import duckdb
@@ -78,6 +79,46 @@ def _sql_str(path: Path | str) -> str:
     return str(Path(path).resolve()).replace("'", "''")
 
 
+def sql_ident(name: str) -> str:
+    """A column name as a quoted SQL identifier (" doubled)."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def csv_header(con, path: Path | str) -> dict[str, str]:
+    """Map each column name in a CSV's header to the name DuckDB gives it.
+
+    Asking DuckDB (not Python's csv module) means both sides agree on the
+    names: DuckDB already drops the byte-order mark Excel puts at the start of
+    a CSV and the spaces around names; strip() is a second safety net.
+    Used for the odds file here and for snapshots in scripts/load_odds.py.
+    """
+    cols = con.execute(
+        f"DESCRIBE SELECT * FROM read_csv('{_sql_str(path)}', header = true, all_varchar = true)"
+    ).fetchall()
+    return {name.strip().lstrip("\ufeff"): name for name, *_ in cols}
+
+
+def odds_select(header: dict[str, str]) -> str:
+    """SELECT list that picks the odds columns BY NAME and converts them.
+
+    read_csv(columns = {...}) would apply names and types by POSITION and
+    ignore the header, so a file with team before player_name would load with
+    the two swapped, and an extra column would crash it. Instead every column
+    is read as text, picked by its header name and converted here. TRY_CAST
+    turns an unreadable cell into NULL, so one bad row is labelled (bad_odds in
+    03_market.sql, or the stg_odds_missing_odds_id check) instead of crashing
+    the whole run.
+    """
+    parts = []
+    for col, typ in ODDS_COLUMNS.items():
+        ident = sql_ident(header[col])
+        if typ == "VARCHAR":
+            parts.append(f"{ident} AS {col}")
+        else:
+            parts.append(f"TRY_CAST(trim({ident}) AS {typ}) AS {col}")
+    return ", ".join(parts)
+
+
 def create_raw_views(con, stats_path, odds_path) -> None:
     if not glob.glob(str(stats_path)):
         raise FileNotFoundError(
@@ -87,11 +128,17 @@ def create_raw_views(con, stats_path, odds_path) -> None:
         "CREATE OR REPLACE VIEW raw_player_stats AS "
         f"SELECT * FROM read_parquet('{_sql_str(stats_path)}', union_by_name = true)"
     )
-    columns = ", ".join(f"'{col}': '{typ}'" for col, typ in ODDS_COLUMNS.items())
+    if not Path(odds_path).is_file():
+        raise FileNotFoundError(f"No odds file at {odds_path}")
+    header = csv_header(con, odds_path)
+    missing = [col for col in ODDS_COLUMNS if col not in header]
+    if missing:
+        raise ValueError(
+            f"odds file {odds_path} is missing required columns: {', '.join(missing)}"
+        )
     con.execute(
-        "CREATE OR REPLACE VIEW raw_odds AS "
-        f"SELECT * FROM read_csv('{_sql_str(odds_path)}', header = true, "
-        f"columns = {{{columns}}})"
+        f"CREATE OR REPLACE VIEW raw_odds AS SELECT {odds_select(header)} "
+        f"FROM read_csv('{_sql_str(odds_path)}', header = true, all_varchar = true)"
     )
 
 
@@ -141,12 +188,18 @@ CHECKS = [
     ),
     # odds_id is the grain of these three tables. The fan-out check above only
     # compares counts, so a CSV that repeats an odds_id would slip through it.
+    # count(odds_id) skips NULLs; a missing odds_id has its own check below.
     *(
         (
             f"{table}_odds_id_dupes",
-            f"SELECT count(*) - count(DISTINCT odds_id) FROM {table}",
+            f"SELECT count(odds_id) - count(DISTINCT odds_id) FROM {table}",
         )
         for table in ("stg_odds", "market_lines", "bet_results")
+    ),
+    # An odds_id that is blank or not a whole number reads as NULL.
+    (
+        "stg_odds_missing_odds_id",
+        "SELECT count(*) FROM stg_odds WHERE odds_id IS NULL",
     ),
     (
         "bet_results_ungraded",
@@ -234,7 +287,10 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.db != ":memory:":
         Path(args.db).parent.mkdir(parents=True, exist_ok=True)
-    con = run_pipeline(args.stats, args.odds, args.db)
+    try:
+        con = run_pipeline(args.stats, args.odds, args.db)
+    except (FileNotFoundError, ValueError) as exc:
+        sys.exit(f"pipeline: {exc}")  # bad input: one clear line, no traceback
     try:
         if uses_fake_odds(con, args.odds):
             bar = "*" * 64

@@ -22,8 +22,8 @@ Schema (one row per player-market line):
 | open_over_price, open_under_price, close_over_price, close_under_price | INTEGER | American odds |
 
 Lines are matched at player-WEEK grain (season, week, name+team key), and
-labelled in this order: `bad_odds`, `no_player`, `no_game`, `ambiguous_name`,
-`insufficient_history`, `matched`. Expected: matched 9, ambiguous_name 1,
+labelled in this order: `bad_odds`, `unknown_market`, `no_player`, `no_game`,
+`ambiguous_name`, `insufficient_history`, `matched`. Expected: matched 9, ambiguous_name 1,
 no_player 1, no_game 1.
 
 What each row tests:

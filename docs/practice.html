@@ -411,8 +411,9 @@ python3 scripts/q.py scratch/my_query.sql     # or put the query in a file</code
 
   <div class="item" data-key="q15"><div class="item-head"><span class="tag">Q15</span><div class="prompt"><p>List the <code>match_status</code> values in the order they're checked. Why does the order matter?</p></div></div>
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
-      <p><code>bad_odds</code> → <code>no_player</code> → <code>no_game</code> → <code>ambiguous_name</code> → <code>insufficient_history</code> → <code>matched</code>.</p>
-      <p>A <code>CASE</code> returns the first true branch. A row with bad odds <em>and</em> an unknown player should report the most basic problem first.</p>
+      <p><code>bad_odds</code> → <code>unknown_market</code> → <code>no_player</code> → <code>no_game</code> → <code>ambiguous_name</code> → <code>insufficient_history</code> → <code>matched</code>.</p>
+      <p>A <code>CASE</code> returns the first true branch. A row with bad odds <em>and</em> an unknown player should report the most basic problem first: problems with the row itself (<code>bad_odds</code>, <code>unknown_market</code>) come before problems finding the player.</p>
+      <p><code>unknown_market</code> was added after the code review. Before it, a market like <code>longest_reception</code> fell all the way through to <code>insufficient_history</code>, which sent you looking at the player's game history instead of the market name.</p>
     </div></details></div>
 
   <h3><code>sql/04_eval.sql</code></h3>
@@ -452,6 +453,7 @@ python3 scripts/q.py scratch/my_query.sql     # or put the query in a file</code
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
       <p><strong>By name, not position.</strong> The first version gave DuckDB a list of column types, which it applied by position. A vendor file with <code>team</code> before <code>player_name</code> loaded without error and swapped them. Reading the header and selecting columns by name fixes that and ignores extra columns.</p>
       <p><strong>One bad cell, one bad row.</strong> With <code>TRY_CAST</code>, a price like <code>abc</code> becomes NULL and the row is dropped as <code>invalid_price</code>. A strict type would crash the whole file.</p>
+      <p>The pipeline's own odds reader in <code>src/pipeline.py</code> had the same position bug until the code review caught it (<code>docs/CODE_REVIEW.md</code>, S1). Both now read headers with one shared function, <code>csv_header</code>, so they follow the same rules.</p>
     </div></details></div>
   <div class="item" data-key="q22"><div class="item-head"><span class="tag">Q22</span><div class="prompt"><p>Why group props on <code>build_key(player_name, team)</code> instead of the raw name and team?</p></div></div>
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
@@ -841,6 +843,12 @@ QUALIFY row_number() OVER (
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
       <p><strong>Fan-out downstream.</strong> "KC" and "Kansas City Chiefs" become two props, so one bet is graded twice by the pipeline (Q22). 3 tests fail, including <code>test_team_spelling_change_does_not_double_count_bets</code>.</p>
     </div></details></div>
+  <div class="item" data-key="bN"><div class="item-head"><span class="tag">N</span><div class="prompt"><p><code>sql/03_market.sql</code>, <code>labelled</code>:</p><div class="code"><pre><code class="language-sql">            WHEN market NOT IN ('pass_yds', 'rush_yds', 'rec_yds', 'receptions')
+                                     -- was: WHEN market IS NULL OR market NOT IN (...)</code></pre></div></div></div>
+    <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
+      <p><strong>Wrong logic: the NULL trap.</strong> A blank market reads as NULL, and <code>NULL NOT IN (...)</code> is NULL, not TRUE, so the branch is skipped. The line falls through to <code>insufficient_history</code>, the exact mislabel this status was added to fix.</p>
+      <p>Only <code>test_unknown_and_blank_markets_are_labelled_unknown_market</code> catches it. Whenever you write <code>NOT IN</code>, ask what happens to NULL.</p>
+    </div></details></div>
   <div class="item" data-key="bE"><div class="item-head"><span class="tag">E</span><div class="prompt"><p><strong>Discussion.</strong> <code>sql/04_eval.sql</code>, <code>graded</code> CTE:</p></div></div>
 <div class="code"><pre><code class="language-sql">            ELSE 'push'          -- was: WHEN actual = open_line THEN 'push'</code></pre></div>
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
@@ -912,9 +920,14 @@ HAVING count(*) &gt; 1;</code></pre></div>
     <div class="draft"><label for="d-m4">Your attempt</label><textarea id="d-m4" spellcheck="false"></textarea></div>
     <details class="answer"><summary><span class="open">Show answer</span><span class="shut">Hide answer</span></summary><div class="ans">
 <div class="code"><button class="copy" type="button">Copy</button><pre><code class="language-sql">CASE
-    WHEN open_line IS NULL
+    WHEN season IS NULL
+      OR week IS NULL
+      OR open_line IS NULL
       OR imp_open_over IS NULL
       OR imp_open_under IS NULL  THEN 'bad_odds'
+    WHEN market IS NULL
+      OR market NOT IN ('pass_yds', 'rush_yds', 'rec_yds', 'receptions')
+                                 THEN 'unknown_market'
     WHEN NOT key_in_season       THEN 'no_player'
     WHEN n_players IS NULL       THEN 'no_game'
     WHEN n_players &gt; 1           THEN 'ambiguous_name'
@@ -1011,7 +1024,7 @@ HAVING count(*) FILTER (WHERE side_std = 'over')  = 1
       <tr data-key="day12"><td class="chk"><input type="checkbox" aria-label="Day 12 done" id="c-day12"></td><td class="day">12</td><td class="do"><strong>Drill 4:</strong> rewrite <code>04_eval.sql</code>. Spot the bug E.</td></tr>
       <tr data-key="day13"><td class="chk"><input type="checkbox" aria-label="Day 13 done" id="c-day13"></td><td class="day">13</td><td class="do">Exercise 4.4. Q19–Q20, exercise 3.5, spot the bug I.</td></tr>
       <tr data-key="day14"><td class="chk"><input type="checkbox" aria-label="Day 14 done" id="c-day14"></td><td class="day">14</td><td class="do">Read the loader; Q21–Q26; exercises 5.1–5.3.</td></tr>
-      <tr data-key="day15"><td class="chk"><input type="checkbox" aria-label="Day 15 done" id="c-day15"></td><td class="day">15</td><td class="do">Spot the bug J, K, L, M. <strong>Drill 5:</strong> rewrite the loader SQL.</td></tr>
+      <tr data-key="day15"><td class="chk"><input type="checkbox" aria-label="Day 15 done" id="c-day15"></td><td class="day">15</td><td class="do">Spot the bug J, K, L, M, N. <strong>Drill 5:</strong> rewrite the loader SQL.</td></tr>
       <tr data-key="day16"><td class="chk"><input type="checkbox" aria-label="Day 16 done" id="c-day16"></td><td class="day">16</td><td class="do">Final drill: all five SQL files from blank, <code>make test</code> green.</td></tr>
     </tbody>
   </table></div>

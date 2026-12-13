@@ -12,20 +12,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src import pipeline
+from tests.helpers import COUNT_COLS, DJ_MOORE, KELCE, ODDS_HEADER, YARD_COLS, frame
+from tests.helpers import run_on as run
 
-YARD_COLS = ["passing_yards", "rushing_yards", "receiving_yards"]
-COUNT_COLS = ["completions", "attempts", "carries", "receptions", "targets"]
 STAT_COLS = YARD_COLS + COUNT_COLS
-
-ODDS_HEADER = [
-    "source", "odds_id", "book", "season", "week", "player_name", "team", "market",
-    "open_line", "open_over_price", "open_under_price",
-    "close_line", "close_over_price", "close_under_price",
-]
-
-DJ_MOORE = "00-0000003"
-KELCE = "00-0000005"
 
 FEATURE_KEYS = ["player_id", "season", "week"]
 PROJ_KEYS = ["player_id", "season", "week", "market"]
@@ -36,18 +26,6 @@ ML_PRE_GAME = ["odds_id", "match_status", "player_id", "season", "week", "market
 
 
 # --------------------------------------------------------------------------- helpers
-def frame(con, sql):
-    return con.sql(sql).df()
-
-
-def write_stats(df, tmp_path) -> Path:
-    tmp_path = Path(tmp_path)
-    tmp_path.mkdir(parents=True, exist_ok=True)
-    path = tmp_path / "player_stats_adv.parquet"
-    df.to_parquet(path, index=False)
-    return path
-
-
 def write_odds(rows, tmp_path) -> Path:
     """rows: list of dicts with at least odds_id, season, week, player_name, team,
     market, open_line. Prices / close default to a flat -110 market at the same line."""
@@ -67,13 +45,6 @@ def write_odds(rows, tmp_path) -> Path:
             full.setdefault("close_line", full["open_line"])
             w.writerow(full)
     return path
-
-
-def run(df, tmp_path, odds_path=None):
-    stats = write_stats(df, tmp_path)
-    if odds_path is None:
-        odds_path = pipeline.DEFAULT_ODDS  # tests/fixtures/FAKE_odds.csv
-    return pipeline.run_pipeline(stats_path=stats, odds_path=odds_path)
 
 
 def clone_player(df, src_id, new_id, name=None, team=None, keep=None):

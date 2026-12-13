@@ -165,6 +165,14 @@ CHECKS = [
                SELECT player_id, season, week FROM stg_player_week
                GROUP BY ALL HAVING count(*) > 1)""",
     ),
+    # A week is either regular season or playoffs, never both; otherwise a
+    # line in that week would be labelled 'postseason' despite real games.
+    (
+        "postseason_week_overlap",
+        """SELECT count(*) FROM stg_postseason_weeks AS p
+           WHERE EXISTS (SELECT 1 FROM stg_player_week AS s
+                         WHERE s.season = p.season AND s.week = p.week)""",
+    ),
     (
         "features_rowcount_mismatch",
         """SELECT abs((SELECT count(*) FROM player_features)
@@ -236,6 +244,7 @@ def run_pipeline(stats_path=DEFAULT_STATS, odds_path=DEFAULT_ODDS, db_path=":mem
 SUMMARY_TABLES = [
     "stg_player_week",
     "player_name_xwalk",
+    "stg_postseason_weeks",
     "player_features",
     "player_projections",
     "stg_odds",

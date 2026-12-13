@@ -22,10 +22,17 @@ from typing import Iterable
 # Generational suffixes, dropped only when they are the LAST token of a name.
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv", "v"}
 
-# Alias name (already normalized) -> canonical name (normalized, as nflverse
-# spells it in player_display_name). Add a row whenever report_unmatched()
-# shows a real player that normalization alone can't fix. Verify the canonical
-# side against the actual nflverse data before trusting a new entry.
+# Nicknames and other spellings that normalization alone can't merge:
+# alias (normalized) -> shared key (normalized).
+#
+# canonical_name() applies this map to BOTH sides of every join: the nflverse
+# stats (01_staging.sql) and the odds (03_market.sql). So the direction of an
+# entry doesn't matter, and the value doesn't have to be the nflverse
+# spelling. nflverse writes "Josh Palmer", yet "joshpalmer" -> "joshuapalmer"
+# works: the stats name and an odds name "Joshua Palmer" both end up as
+# "joshuapalmer". What matters is that both names are the SAME player; check
+# that before adding a row (report_unmatched() suggests candidates).
+# One rule: no chains. A value must not also be a key (tested).
 OVERRIDES: dict[str, str] = {
     "hollywoodbrown": "marquisebrown",
     "gabrieldavis": "gabedavis",

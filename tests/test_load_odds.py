@@ -4,32 +4,16 @@ The input fixture FAKE_odds_snapshots.csv is invented. Each group of rows
 exercises one rule (see tests/fixtures/README.md)."""
 
 import csv
-import importlib.util
-from pathlib import Path
 
 import pytest
 
 from src.pipeline import run_pipeline
+from tests.helpers import SNAPSHOTS_CSV as SNAPSHOTS
+from tests.helpers import load_script
+from tests.helpers import read_csv_rows as read_rows
+from tests.helpers import write_csv as write_rows
 
-ROOT = Path(__file__).resolve().parents[1]
-SNAPSHOTS = ROOT / "tests" / "fixtures" / "FAKE_odds_snapshots.csv"
-
-_spec = importlib.util.spec_from_file_location("load_odds", ROOT / "scripts" / "load_odds.py")
-load_odds = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(load_odds)
-
-
-def read_rows(path):
-    with open(path, newline="") as fh:
-        return list(csv.DictReader(fh))
-
-
-def write_rows(path, header, rows):
-    with open(path, "w", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(header)
-        w.writerows(rows)
-    return path
+load_odds = load_script("load_odds")
 
 
 @pytest.fixture
@@ -115,11 +99,9 @@ def test_lines_with_no_valid_pair_produce_no_output(loaded):
     assert not any(m == "rec_yds" and p == "Travis Kelce" for _, p, m in by)  # side 'yes'
 
 
-def test_loaded_odds_run_through_the_pipeline(loaded, stats_frame, tmp_path):
+def test_loaded_odds_run_through_the_pipeline(loaded, stats_path):
     out, _, _, _ = loaded
-    stats = tmp_path / "stats.parquet"
-    stats_frame.to_parquet(stats, index=False)
-    con = run_pipeline(stats_path=stats, odds_path=out)  # run_checks must pass
+    con = run_pipeline(stats_path=stats_path, odds_path=out)  # run_checks must pass
     try:
         rows = con.execute(
             "SELECT odds_id, match_status FROM market_lines ORDER BY odds_id").fetchall()

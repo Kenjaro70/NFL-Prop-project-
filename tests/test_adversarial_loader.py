@@ -15,7 +15,6 @@ rows in the CSV.
 from __future__ import annotations
 
 import csv
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -29,13 +28,10 @@ import pandas as pd
 import pytest
 
 from src.pipeline import run_pipeline
+from tests.helpers import FEATURE_COLS, ROOT, load_script, write_csv
+from tests.helpers import read_csv_rows as read_rows
 
-ROOT = Path(__file__).resolve().parents[1]
-
-_spec = importlib.util.spec_from_file_location(
-    "load_odds_adv", ROOT / "scripts" / "load_odds.py")
-load_odds = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(load_odds)
+load_odds = load_script("load_odds")
 
 HEADER = ["book", "season", "week", "player_name", "team", "market", "side",
           "line", "price", "snapshot_time", "commence_time"]
@@ -47,9 +43,6 @@ DROP_REASONS = {"missing_key", "unknown_market", "unknown_side", "missing_line_o
                 "invalid_price", "after_kickoff", "conflicting_price", "duplicate"}
 PAIR_ITEMS = {"alternate_line", "main_line"}
 
-FEATURE_COLS = ["n_prior_games", "avg_pass_yds_l6", "avg_rush_yds_l6", "avg_carries_l6",
-                "avg_rec_yds_l6", "avg_targets_l6", "avg_receptions_l6",
-                "avg_target_share_l6", "avg_carry_share_l6"]
 PROJ_COLS = ["n_prior_games", "projection", "sd_prior", "n_sd_obs", "model_sd"]
 
 
@@ -66,21 +59,7 @@ def pair(line, over, under, snap=T1, **kw):
 
 
 def write_snapshots(path, rows, header=HEADER, encoding="utf-8", header_text=None):
-    with open(path, "w", newline="", encoding=encoding) as fh:
-        if header_text is not None:
-            fh.write(header_text + "\r\n")
-            w = csv.DictWriter(fh, fieldnames=header)
-        else:
-            w = csv.DictWriter(fh, fieldnames=header)
-            w.writeheader()
-        for r in rows:
-            w.writerow({k: r.get(k, "") for k in header})
-    return path
-
-
-def read_rows(path):
-    with open(path, newline="") as fh:
-        return list(csv.DictReader(fh))
+    return write_csv(path, header, rows, encoding=encoding, header_text=header_text)
 
 
 def n_data_rows(path, encoding="utf-8-sig"):
@@ -390,13 +369,11 @@ def _fixture_snapshots():
 
 
 def test_loader_output_runs_through_pipeline_without_fanout(tmp_path, monkeypatch,
-                                                            stats_frame):
+                                                            stats_path):
     rows = _fixture_snapshots()
     report, out = load_rows(tmp_path, monkeypatch, rows)
     assert report["output_lines"] == len(out) == 8
-    stats = tmp_path / "stats.parquet"
-    stats_frame.to_parquet(stats, index=False)
-    con = run_pipeline(stats_path=stats, odds_path=tmp_path / "odds.csv")  # checks run
+    con = run_pipeline(stats_path=stats_path, odds_path=tmp_path / "odds.csv")  # checks run
     try:
         [(n_stg, n_ml, n_ids, n_bets, n_matched)] = con.execute("""
             SELECT (SELECT count(*) FROM stg_odds),
@@ -422,7 +399,7 @@ def test_loader_output_runs_through_pipeline_without_fanout(tmp_path, monkeypatc
 
 
 def test_team_spelling_change_does_not_double_count_bets(tmp_path, monkeypatch,
-                                                         stats_frame):
+                                                         stats_path):
     # One book, one Kelce receptions line in 2023 week 5; only the team
     # spelling differs between snapshots. Must be graded as ONE bet.
     kw = dict(player="Travis Kelce", market="receptions", week=5,
@@ -430,9 +407,7 @@ def test_team_spelling_change_does_not_double_count_bets(tmp_path, monkeypatch,
     rows = (pair(5.5, -110, -110, "2023-10-05T12:00:00Z", team="KC", **kw)
             + pair(5.5, -125, 105, "2023-10-07T20:00:00Z", team="Kansas City Chiefs", **kw))
     load_rows(tmp_path, monkeypatch, rows)
-    stats = tmp_path / "stats.parquet"
-    stats_frame.to_parquet(stats, index=False)
-    con = run_pipeline(stats_path=stats, odds_path=tmp_path / "odds.csv")
+    con = run_pipeline(stats_path=stats_path, odds_path=tmp_path / "odds.csv")
     try:
         [(n,)] = con.execute("""
             SELECT count(*) FROM bet_results
@@ -443,13 +418,11 @@ def test_team_spelling_change_does_not_double_count_bets(tmp_path, monkeypatch,
         con.close()
 
 
-def test_pipeline_accepts_loader_output_with_no_lines(tmp_path, monkeypatch, stats_frame):
+def test_pipeline_accepts_loader_output_with_no_lines(tmp_path, monkeypatch, stats_path):
     rows = [row("over", 70.5, -110, T1)]
     report, out = load_rows(tmp_path, monkeypatch, rows)
     assert out == [] and report["output_lines"] == 0
-    stats = tmp_path / "stats.parquet"
-    stats_frame.to_parquet(stats, index=False)
-    con = run_pipeline(stats_path=stats, odds_path=tmp_path / "odds.csv")
+    con = run_pipeline(stats_path=stats_path, odds_path=tmp_path / "odds.csv")
     try:
         assert con.execute("SELECT count(*) FROM market_lines").fetchall() == [(0,)]
     finally:

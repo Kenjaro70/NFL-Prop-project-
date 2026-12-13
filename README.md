@@ -18,7 +18,9 @@ make pipeline   # build data/nfl.duckdb and print a summary
 make test       # offline tests (no network, no data/ needed)
 ```
 
-`make data SEASONS="2023 2024"` downloads only some seasons.
+`make data SEASONS="2023 2024"` downloads only some seasons. Files already in
+`data/raw/` are reused, except a season saved before it ended: that one is
+downloaded again, so running `make data` during a season picks up new weeks.
 
 ### Real odds
 
@@ -51,7 +53,9 @@ See the docstring in `scripts/load_odds.py` for the accepted spellings.
 The pipeline reads any odds file, loader output or hand-made, by column name:
 order doesn't matter and extra columns are ignored. A missing column stops the
 run with a one-line error. An unreadable cell labels that one line `bad_odds`,
-and a market the model doesn't project is labelled `unknown_market`.
+a market the model doesn't project is labelled `unknown_market`, and a line
+for a playoff week is labelled `postseason` (the model is regular season only).
+
 Query the result with `python3 scripts/q.py "SELECT ..."` (or the `duckdb`
 CLI if you have it); all outputs are plain tables.
 
@@ -70,7 +74,7 @@ browser.
 | `scripts/q.py` | runs a read-only query against `data/nfl.duckdb` |
 | `src/resolve.py` | name/team normalization and join keys |
 | `src/pipeline.py` | registers UDFs, creates the raw views, runs `sql/NN_*.sql` in order, runs checks |
-| `sql/01_staging.sql` | `stg_player_week`, `player_name_xwalk` |
+| `sql/01_staging.sql` | `stg_player_week`, `player_name_xwalk`, `stg_postseason_weeks` |
 | `sql/02_features.sql` | `player_features`, `player_projections` |
 | `sql/03_market.sql` | `stg_odds`, `market_lines` |
 | `sql/04_eval.sql` | `bet_results`, `clv_summary`, `calibration_buckets` |
@@ -97,7 +101,8 @@ raw_player_stats (view: parquet)          raw_odds (view: csv)
    |                 clv_summary   calibration_buckets
 ```
 
-Linear form: `raw_player_stats -> stg_player_week / player_name_xwalk ->
+Linear form: `raw_player_stats -> stg_player_week / player_name_xwalk /
+stg_postseason_weeks ->
 player_features -> player_projections -> stg_odds -> market_lines ->
 bet_results -> clv_summary / calibration_buckets`.
 

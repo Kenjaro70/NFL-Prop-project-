@@ -9,7 +9,8 @@ Stats a player has no base for are 0.
 Specials (each exists to exercise one edge case):
   * Mahomes 2022 week 3 is dropped        -> a bye; windows count games, not weeks
   * Kelce 2022 week 2 receiving_yards NaN -> NULL must become 0 in staging
-  * McCaffrey 2023 week 19 season_type POST -> must be filtered out
+  * McCaffrey 2023 week 19 season_type POST -> filtered out of stg_player_week;
+                                            the only row in stg_postseason_weeks
   * Justin Tucker (K)                     -> non-skill position, filtered out
   * Marquise Brown ARI -> KC in 2023 week 4 -> traded player
   * two different "Mike Williams" on LAC in 2023 -> ambiguous name
@@ -22,13 +23,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.pipeline import run_pipeline
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures"
-ODDS_CSV = FIXTURES / "FAKE_odds.csv"
-
-YARD_COLS = ["passing_yards", "rushing_yards", "receiving_yards"]
-COUNT_COLS = ["completions", "attempts", "carries", "receptions", "targets"]
+from tests.helpers import COUNT_COLS, FEATURE_COLS, ODDS_CSV, YARD_COLS, run_on, write_stats
 
 # (player_id, display name, position, team, base stats)
 PLAYERS = [
@@ -114,38 +109,26 @@ def odds_csv() -> Path:
 
 
 @pytest.fixture
+def stats_path(stats_frame, tmp_path) -> Path:
+    """The fixture stats written to tmp_path as parquet."""
+    return write_stats(stats_frame, tmp_path, name="stats.parquet")
+
+
+@pytest.fixture
 def run_on_frame():
-    """Factory: write a stats DataFrame to parquet and run the full pipeline."""
-
-    def _run(df: pd.DataFrame, tmp_path: Path):
-        stats = Path(tmp_path) / "player_stats_fixture.parquet"
-        df.to_parquet(stats, index=False)
-        return run_pipeline(stats_path=stats, odds_path=ODDS_CSV)
-
-    return _run
+    """Factory: write a stats DataFrame to parquet and run the full pipeline
+    with the FAKE odds fixture."""
+    return run_on
 
 
 @pytest.fixture(scope="session")
 def con(tmp_path_factory):
     """One pipeline run on the fixture data, shared by read-only tests."""
-    tmp = tmp_path_factory.mktemp("pipeline")
-    stats = tmp / "player_stats_fixture.parquet"
-    make_stats_frame().to_parquet(stats, index=False)
-    connection = run_pipeline(stats_path=stats, odds_path=ODDS_CSV)
+    connection = run_on(make_stats_frame(), tmp_path_factory.mktemp("pipeline"))
     yield connection
     connection.close()
 
 
 @pytest.fixture
 def feature_cols() -> list[str]:
-    return [
-        "n_prior_games",
-        "avg_pass_yds_l6",
-        "avg_rush_yds_l6",
-        "avg_carries_l6",
-        "avg_rec_yds_l6",
-        "avg_targets_l6",
-        "avg_receptions_l6",
-        "avg_target_share_l6",
-        "avg_carry_share_l6",
-    ]
+    return list(FEATURE_COLS)
